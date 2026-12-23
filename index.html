@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cantabingo — crea tu bingo musical gratis, sin cuentas</title>
+<meta name="description" content="Crea en un minuto un bingo musical para tu fiesta: enlace y QR, cada invitado recibe su cartón en el móvil. Gratis y sin cuentas.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#101828;color:#fff}
+.wrap{max-width:760px;margin:0 auto;padding:20px 14px 48px}h1{text-align:center;font-size:2.1rem;margin:.3em 0}
+.sub{text-align:center;opacity:.88;font-size:1.12rem;line-height:1.45}
+.btn{display:block;width:100%;min-height:62px;border:0;border-radius:16px;font-size:1.22rem;font-weight:700;padding:15px;margin:11px 0;cursor:pointer;text-align:center;text-decoration:none}
+.gold{background:linear-gradient(135deg,#b8860b,#ffd700);color:#221a00}.green{background:#12805c;color:#fff}
+.dark{background:#1d2939;color:#fff;border:2px solid #475467}.support{background:#ff5e5b;color:#fff}
+input,select,textarea{width:100%;min-height:56px;border-radius:12px;border:2px solid #475467;padding:12px;font-size:1.15rem;margin:8px 0;background:#fff;color:#101828}
+label{font-weight:700;font-size:1.05rem}.panel{background:#1d2939;border-radius:16px;padding:16px;margin:14px 0;line-height:1.55;font-size:1.05rem}
+.card{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.cell{min-height:102px;border-radius:14px;border:2px solid #475467;background:#1d2939;color:#fff;padding:8px;cursor:pointer}
+.cell b{display:block;line-height:1.15}.cell span{opacity:.8;font-size:.85rem}.cell.marked{background:#b42318}
+.code{font-size:1.55rem;font-weight:900;letter-spacing:2px;text-align:center}.big{text-align:center;font-size:1.3rem}
+#qr{display:flex;justify-content:center;background:#fff;padding:14px;border-radius:16px;width:fit-content;margin:14px auto}
+footer{text-align:center;opacity:.85;margin-top:28px;line-height:1.6}a{color:#8ecbff}
+</style></head><body><div class="wrap" id="app"></div>
+<script>
+const DATA={"af": [{"t": "Hijo de la Luna", "a": "Mecano"}, {"t": "Devuélveme a mi chica", "a": "Hombres G"}, {"t": "Déjame", "a": "Los Secretos"}, {"t": "A quién le importa", "a": "Alaska Y Dinarama"}, {"t": "Escuela de Calor", "a": "Radio Futura"}, {"t": "Cien gaviotas", "a": "Duncan Dhu"}, {"t": "Lobo-hombre en París", "a": "La Unión"}, {"t": "Amante Bandido", "a": "Miguel Bosé"}, {"t": "Vivir Así Es Morir de Amor", "a": "Camilo Sesto"}, {"t": "Mi gran noche", "a": "Raphael"}, {"t": "Un Beso Y Una Flor", "a": "Nino Bravo"}, {"t": "Hey", "a": "Julio Iglesias"}, {"t": "Mediterraneo", "a": "Joan Manuel Serrat"}, {"t": "L'estaca", "a": "Lluis Llach"}, {"t": "Boig Per Tu", "a": "Sau"}, {"t": "L'Empordà", "a": "Sopa De Cabra"}, {"t": "Bon dia", "a": "Els Pets"}, {"t": "Black Is Black", "a": "Los Bravos"}, {"t": "Eva Maria", "a": "Formula V"}, {"t": "Un rayo de sol", "a": "Los Diablos"}, {"t": "Borriquito", "a": "Peret"}, {"t": "Dancing Queen", "a": "ABBA"}, {"t": "Stayin Alive", "a": "Bee Gees"}, {"t": "Rasputin", "a": "Boney M."}, {"t": "I Will Survive", "a": "Gloria Gaynor"}, {"t": "YMCA", "a": "Village People"}, {"t": "Billie Jean", "a": "Michael Jackson"}, {"t": "La Isla Bonita", "a": "Madonna"}, {"t": "Livin' On A Prayer", "a": "Bon Jovi"}, {"t": "The Final Countdown", "a": "Europe"}, {"t": "We Will Rock You", "a": "Queen"}, {"t": "Feliz Navidad", "a": "José Feliciano"}, {"t": "Last Christmas", "a": "Wham!"}, {"t": "All I Want for Christmas Is You", "a": "Mariah Carey"}, {"t": "Los Peces En El Rio", "a": "Villancicos de Navidad"}, {"t": "Campana Sobre Campana", "a": "Villancicos de Navidad"}, {"t": "Como una Ola", "a": "Rocío Jurado"}, {"t": "En un mundo nuevo", "a": "Karina"}, {"t": "La, La, La", "a": "Massiel"}, {"t": "Sultans Of Swing", "a": "Dire Straits"}], "uy": [{"t": "El Viejo", "a": "La Vela Puerca"}, {"t": "Zafar", "a": "La Vela Puerca"}, {"t": "Chau", "a": "No Te Va Gustar"}, {"t": "Tan Lejos", "a": "No Te Va Gustar"}, {"t": "Yendo a la Casa de Damián", "a": "El Cuarteto De Nos"}, {"t": "Ya No Sé Que Hacer Conmigo", "a": "El Cuarteto De Nos"}, {"t": "Al otro lado del río", "a": "Jorge Drexler"}, {"t": "Todo se transforma", "a": "Jorge Drexler"}, {"t": "Brindis por Pierrot", "a": "Jaime Roos"}, {"t": "Adiós Juventud", "a": "Jaime Roos"}, {"t": "Yulelé", "a": "Eduardo Mateo"}, {"t": "El Tiempo Está Después", "a": "Fernando Cabrera"}, {"t": "Candombe para Gardel", "a": "Ruben Rada"}, {"t": "A Don José", "a": "Los Olimareños"}, {"t": "Doña Soledad", "a": "Alfredo Zitarrosa"}, {"t": "Puerto Montt", "a": "Los Iracundos"}, {"t": "Pizza Muzzarella", "a": "Los Fatales"}, {"t": "Mayonesa", "a": "Chocolate"}, {"t": "Loquita", "a": "Marama"}, {"t": "La Violencia", "a": "Agarrate Catalina, No Te Va Gustar"}, {"t": "La Playa", "a": "La Oreja de Van Gogh"}, {"t": "Rosas", "a": "La Oreja de Van Gogh"}, {"t": "Zapatillas", "a": "El Canto Del Loco"}, {"t": "La Raja de Tu Falda", "a": "Estopa"}, {"t": "Partiendo la Pana", "a": "Estopa"}, {"t": "Sin ti no soy nada", "a": "Amaral"}, {"t": "Caminando por la vida", "a": "Melendi"}, {"t": "Ave María", "a": "David Bisbal"}, {"t": "Bulería", "a": "David Bisbal"}, {"t": "Cuando Tú Vas", "a": "Chenoa"}, {"t": "Sin miedo a nada", "a": "Alex Ubago"}, {"t": "Soldadito marinero", "a": "Fito y Fitipaldis"}, {"t": "Princesas", "a": "Pereza"}, {"t": "Aserejé", "a": "Las Ketchup"}, {"t": "Cuando zarpa el amor", "a": "Camela"}, {"t": "Búscate un hombre que te quiera", "a": "El Arrebato"}, {"t": "Son de Amores", "a": "Andy & Lucas"}, {"t": "Tenía Tanto Que Darte", "a": "Nena Daconte"}, {"t": "Física o química", "a": "Despistaos"}, {"t": "El Sol No Regresa", "a": "La Quinta Estacion"}]};
+const THEMES={
+ clasicos:{name:"Clásicos de siempre (70-90 + Navidad)",songs:DATA.af},
+ uruguay:{name:"Uruguay + España 2000",songs:DATA.uy},
+ mezcla:{name:"Mezcla total (80 canciones)",songs:[...DATA.af,...DATA.uy]}
+};
+const SUPPORT_URL="__SUPPORT_URL__"; // Ko-fi / Buy Me a Coffee del creador
+const app=document.getElementById("app");
+let cfg=null,state=null;
+function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function code(){const c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let s="";for(let i=0;i<4;i++)s+=c[Math.floor(Math.random()*c.length)];return "BM-"+s}
+function enc(o){return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","")}
+function dec(s){s=s.replaceAll("-","+").replaceAll("_","/");while(s.length%4)s+="=";return JSON.parse(decodeURIComponent(escape(atob(s))))}
+function songsOf(c){if(c.custom&&c.custom.length>=16)return c.custom;return THEMES[c.theme].songs}
+function supportBtn(){return SUPPORT_URL&&!SUPPORT_URL.startsWith("__")?`<a class="btn support" target="_blank" href="${SUPPORT_URL}">☕ Apoyá este bingo gratuito</a>`:""}
+function footer(){return `<footer>Cantabingo · hecho gratis para la comunidad · Sin cuentas, sin anuncios<br>${supportBtn()}<a href="${location.pathname}">Crear mi propio bingo musical →</a></footer>`}
+function creator(){
+ app.innerHTML=`<h1>🎵 Cantabingo</h1>
+ <p class="sub">En un minuto: enlace y QR para tu fiesta.<br>Cada invitado recibe su cartón en el móvil. Gratis y sin cuentas.</p>
+ <label>Nombre de tu fiesta o familia</label>
+ <input id="fname" placeholder="Ej.: Familia García, Cena de empresa…" maxlength="60">
+ <label>Tema musical</label>
+ <select id="ftheme">${Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t.name}</option>`).join("")}</select>
+ <label>¿Tus propias canciones? (opcional, una por línea: Título — Artista, mínimo 16)</label>
+ <textarea id="fcustom" rows="4" placeholder="Dejá vacío para usar el tema elegido"></textarea>
+ <button class="btn gold" onclick="create()">Crear mi bingo →</button>
+ <div class="panel"><b>Cómo funciona:</b> compartís el enlace o el QR por WhatsApp, cada persona abre y recibe su cartón 4×4 distinto. Vos, como anfitrión, ponés fragmentos de las canciones desde Spotify y ellos marcan tocando la casilla. Primero línea, después bingo.</div>
+ ${footer()}`;
+}
+function create(){
+ const name=document.getElementById("fname").value.trim()||"Mi fiesta";
+ const theme=document.getElementById("ftheme").value;
+ const lines=document.getElementById("fcustom").value.split("\n").map(s=>s.trim()).filter(Boolean);
+ let custom=null;
+ if(lines.length){if(lines.length<16){alert("Necesitás al menos 16 canciones propias, o dejá el campo vacío.");return}
+  custom=lines.map(l=>{const p=l.split("—");return{t:(p[0]||l).trim(),a:(p[1]||"").trim()}})}
+ cfg={name,theme,custom};
+ const url=location.origin+location.pathname+"#b="+enc(cfg);
+ app.innerHTML=`<h1>🎉 ¡Tu bingo está listo!</h1><p class="sub"><b>${name}</b></p>
+ <div id="qr"></div>
+ <p class="big">Mostrá este QR o compartí el enlace:</p>
+ <input id="link" readonly value="${url}">
+ <button class="btn green" onclick="navigator.clipboard.writeText(document.getElementById('link').value);this.textContent='✅ Enlace copiado'">Copiar enlace</button>
+ <a class="btn dark" target="_blank" href="https://wa.me/?text=${encodeURIComponent("🎵 ¡Bingo musical en "+name+"! Abrí y recibí tu cartón: "+url)}">Compartir por WhatsApp</a>
+ <a class="btn gold" href="${url}">Entrar a mi bingo →</a>
+ <div class="panel">Guardá el enlace: es tu bingo. Quien lo abra juega sin cuenta, y vos entrás como anfitrión para barajar y revelar canciones.</div>
+ ${footer()}`;
+ new QRCode(document.getElementById("qr"),{text:url,width:260,height:260});
+}
+function menu(){
+ app.innerHTML=`<h1>🎵 ${cfg.name}</h1><p class="sub">Bingo musical · ${songsOf(cfg).length} canciones</p>
+ <button class="btn green" onclick="player()">🙋 Soy jugador/a</button>
+ <button class="btn dark" onclick="host()">🎤 Soy el anfitrión</button>
+ ${footer()}`;
+}
+function player(){
+ const key="bm-"+cfg.name;try{state=JSON.parse(localStorage.getItem(key))}catch(e){}
+ if(!state||!state.card){const idx=shuffle(songsOf(cfg).map((_,i)=>i)).slice(0,16);
+  state={card:idx,marked:Array(16).fill(false),code:code()};localStorage.setItem(key,JSON.stringify(state))}
+ renderCard();
+}
+function lines(m){const L=[];for(let r=0;r<4;r++)L.push([0,1,2,3].map(c=>r*4+c));for(let c=0;c<4;c++)L.push([0,1,2,3].map(r=>r*4+c));L.push([0,5,10,15],[3,6,9,12]);return L.some(l=>l.every(i=>m[i]))}
+function renderCard(){
+ const songs=songsOf(cfg),n=state.marked.filter(Boolean).length;
+ app.innerHTML=`<h1>🎵 ${cfg.name}</h1><div class="code">${state.code}</div>
+ <p class="big">${n} de 16${n===16?" · 🎉 ¡BINGO!":lines(state.marked)?" · ⭐ ¡LÍNEA!":""}</p>
+ <div class="card">${state.card.map((si,i)=>`<button class="cell ${state.marked[i]?"marked":""}" onclick="mark(${i})"><b>${songs[si].t}</b><span>${songs[si].a}</span></button>`).join("")}</div>
+ <button class="btn dark" onclick="if(confirm('¿Cartón nuevo?')){localStorage.removeItem('bm-'+cfg.name);player()}">🔄 Cartón nuevo</button>
+ <button class="btn dark" onclick="menu()">← Volver</button>${footer()}`;
+}
+function mark(i){state.marked[i]=!state.marked[i];localStorage.setItem("bm-"+cfg.name,JSON.stringify(state));renderCard()}
+function host(){
+ const key="bm-host-"+cfg.name;try{state=JSON.parse(localStorage.getItem(key))}catch(e){}
+ if(!state||!state.deck){state={deck:shuffle(songsOf(cfg).map((_,i)=>i)),pos:-1,revealed:false};localStorage.setItem(key,JSON.stringify(state))}
+ renderHost();
+}
+function saveHost(){localStorage.setItem("bm-host-"+cfg.name,JSON.stringify(state))}
+function renderHost(){
+ const songs=songsOf(cfg),cur=state.pos>=0?songs[state.deck[state.pos]]:null;
+ app.innerHTML=`<h1>🎤 Anfitrión</h1><p class="sub">${cfg.name} · canción ${Math.max(state.pos+1,0)} de ${songs.length}</p>
+ <div class="panel" style="text-align:center">${cur?(state.revealed?`<b style="font-size:1.5rem">${cur.t}</b><br>${cur.a}`:"🎵 Sonando… ¿la reconocen?"):"Pulsá «Siguiente canción»"}</div>
+ <button class="btn green" onclick="nextSong()">▶️ Siguiente canción</button>
+ ${cur&&!state.revealed?`<button class="btn gold" onclick="state.revealed=true;saveHost();renderHost()">👀 Revelar título</button>`:""}
+ ${cur?`<a class="btn dark" target="_blank" href="https://open.spotify.com/search/${encodeURIComponent(cur.a+" "+cur.t)}">Abrir en Spotify</a>`:""}
+ <div class="panel"><b>Ya sonaron:</b><br>${state.deck.slice(0,state.pos+1).map(i=>songs[i].t+" — "+songs[i].a).join("<br>")||"—"}</div>
+ <button class="btn dark" onclick="if(confirm('¿Nueva partida?')){localStorage.removeItem('bm-host-'+cfg.name);host()}">🔄 Nueva partida</button>
+ <button class="btn dark" onclick="menu()">← Volver</button>${footer()}`;
+}
+function nextSong(){if(state.pos>=songsOf(cfg).length-1){alert("¡Se acabaron las canciones!");return}state.pos++;state.revealed=false;saveHost();renderHost()}
+const h=location.hash;
+if(h.startsWith("#b=")){try{cfg=dec(h.slice(3));menu()}catch(e){creator()}}else creator();
+</script></body></html>
