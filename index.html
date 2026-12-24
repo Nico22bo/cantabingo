@@ -1543,7 +1543,8 @@ route();
 document.addEventListener("click",function(e){
   var ev=null;
   if(e.target.closest('a[href*="ko-fi.com"]'))ev="clic-kofi";
-  else if(e.target.closest('button[type="submit"]'))ev="crear-bingo";
+  else if(e.target.closest('#wa'))ev="mandar-whatsapp";
+  else if(e.target.closest('#fcrear button[type="submit"]'))ev="crear-bingo";
   else{var b=e.target.closest("[data-a]");if(b){var m={carton:"abrir-carton",host:"modo-anfitrion",cantarLinea:"cantar-linea",cantarBingo:"cantar-bingo",crearOtro:"crear-otro-bingo",copiar:"copiar-enlace"};ev=m[b.dataset.a]||null;}}
   if(ev&&window.goatcounter&&window.goatcounter.count)window.goatcounter.count({path:ev,event:true});
 },true);
