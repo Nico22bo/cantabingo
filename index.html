@@ -157,6 +157,14 @@ body[data-view=host] .nronda{text-align:center;font-size:32px;padding-top:6px}
 .paso .btn{padding:0;font-size:34px;border-radius:50%;width:72px;min-height:72px}
 .paso output{text-align:center;font:400 64px/1 var(--cartel)}
 .dialogo .nota{margin:0 0 16px;font-size:17px}
+/* Música de la ronda */
+.campo{display:block;font-weight:700;font-size:18px;line-height:1.3;margin:0 0 8px}
+#fclave{text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px}#fclave::placeholder{text-transform:none;letter-spacing:0}
+.dialogo select{width:100%;min-height:62px;border:3px solid var(--vino);border-radius:14px;background:#fff;color:var(--vino);padding:10px 12px;font:700 19px/1.3 Archivo,system-ui,sans-serif}
+#zonaRonda{margin-top:18px}#errorRonda{margin:14px 0 0;font-size:17px}
+.dialogo .grande{font:400 62px/1 var(--cartel);text-align:center;margin:0 0 14px;color:var(--rojo)}
+.dialogo details summary{cursor:pointer;font-weight:700;font-size:17px;padding:12px 4px}.dialogo details svg{display:block;width:100%;height:auto}
+.clave{text-align:center;font-size:20px;font-weight:700;padding-top:6px}.clave b{font:400 32px/1 var(--cartel);color:var(--amarillo);margin:0 10px 0 4px}
 
 .jugador{display:block;font:600 16px/1.2 Archivo,system-ui,sans-serif;margin-top:3px}
 .cantar{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 0 4px}
@@ -1227,32 +1235,61 @@ const almacen={
  set(k,v){memoria[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},
  del(k){delete memoria[k];try{localStorage.removeItem(k)}catch(e){}}
 };
-function huella(){if(!(cfg.custom&&cfg.custom.length>=16))return cfg.theme;
- let h=5381;for(const ch of JSON.stringify(cfg.custom))h=(h*33^ch.codePointAt(0))>>>0;return "p"+h.toString(36)}
+function huella(m=cfg){if(!(m.custom&&m.custom.length>=16))return m.theme;
+ let h=5381;for(const ch of JSON.stringify(m.custom))h=(h*33^ch.codePointAt(0))>>>0;return "p"+h.toString(36)}
 function clave(prefijo,vale){const k=prefijo+cfg.name,s=almacen.get(k);
  return !s||(s.sig?s.sig===huella():vale(s))?k:k+"#"+huella()}
+/* Música de la ronda. El enlace trae la de la fiesta (cfg), que nunca cambia: de ella salen el enlace, el QR y las claves de guardado.
+   Un cartón o una mesa con otra música la llevan dentro, en «musica»: {theme} o {custom}. Sin ella, vale la del enlace. */
+const musicaDe=s=>s&&s.musica||cfg,cancionesEn=s=>songsOf(musicaDe(s))||[];
+const mismaMusica=(a,b)=>huella(a||cfg)===huella(b||cfg);
 const indices=(a,n)=>Array.isArray(a)&&new Set(a).size===a.length&&a.every(i=>Number.isInteger(i)&&i>=0&&i<n);
-const valeCarton=s=>!!s&&indices(s.card,songsOf(cfg).length)&&s.card.length===16&&Array.isArray(s.marked)&&s.marked.length===16&&typeof s.code==="string";
-const valeMesa=s=>!!s&&indices(s.deck,songsOf(cfg).length)&&s.deck.length===songsOf(cfg).length&&Number.isInteger(s.pos)&&s.pos>=-1&&s.pos<s.deck.length;
+const valeCarton=s=>!!s&&indices(s.card,cancionesEn(s).length)&&s.card.length===16&&Array.isArray(s.marked)&&s.marked.length===16&&typeof s.code==="string";
+const valeMesa=s=>!!s&&indices(s.deck,cancionesEn(s).length)&&s.deck.length===cancionesEn(s).length&&Number.isInteger(s.pos)&&s.pos>=-1&&s.pos<s.deck.length;
 const kCarton=()=>clave("bm-",valeCarton),kMesa=()=>clave("bm-host-",valeMesa);
 
 /* ===== El código BM-XXXX genera el cartón =====
    Con el mismo enlace, el mismo código da siempre el mismo cartón. Por eso el anfitrión puede teclearlo y
    comprobarlo contra las canciones sonadas sin servidor. No cambiar este cálculo: invalidaría los cartones en juego. */
-function cartonDe(cod){const azar=azarDe(cod+"|"+huella());
- const a=songsOf(cfg).map((_,i)=>i);for(let i=0;i<16;i++){const j=i+Math.floor(azar()*(a.length-i));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,16)}
-const comprobable=s=>cartonDe(s.code).join()===s.card.join(); // los cartones de la versión anterior eran puro azar
+function cartonDe(cod,m){m=m||cfg;const azar=azarDe(cod+"|"+huella(m));
+ const a=songsOf(m).map((_,i)=>i);for(let i=0;i<16;i++){const j=i+Math.floor(azar()*(a.length-i));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,16)}
+const comprobable=s=>cartonDe(s.code,s.musica).join()===s.card.join(); // los cartones de la versión anterior eran puro azar
 
 /* ===== Rondas =====
    El enlace y el QR no cambian nunca: la ronda vive en cada móvil y viaja en el código del cartón.
    Ronda 1: BM-XXXX, igual que siempre. Ronda 2 en adelante: BM-XXXX-2, BM-XXXX-3… El mismo cartonDe() da otro cartón.
-   Sin servidor, ningún móvil se entera solo del cambio de ronda: el anfitrión lo dice y cada cual lo toca. */
-const RONDA_MAX=99;
+   Sin servidor, ningún móvil se entera solo del cambio de ronda: el anfitrión lo dice y cada cual lo toca.
+   Si la ronda cambia de música, el enlace y el QR tampoco cambian. Los temas viajan en una clave corta que se teclea (2-A7).
+   Las canciones propias no caben en una clave: van en el mensaje al grupo, detrás del mismo enlace (…&r=clave&m=lista). */
+const RONDA_MAX=99,SIGNOS="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/* Letra de cada tema en la clave. Solo añadir: cambiar una rompe las claves ya dichas. Libre: Z. P, X e Y están ocupadas (propias y mezclas) */
+const LETRAS={A:"pop-1",B:"rock-1",C:"los80-1",D:"los90-1",E:"latino-1",F:"navidad-1",G:"familia-1",H:"rumba-1",J:"baladas-1",K:"eurovision-1",L:"cine-series-1",M:"rock-intl-1",N:"pop-intl-1",Q:"setentas-disco-1",R:"verano-1",S:"copla-1",T:"catalana-1",U:"dance-1",V:"indie-1",W:"regueton-1"};
+const LETRAS_MEZCLA={X:"total-3",Y:"total-4"};
+const signos=(txt,n)=>{const azar=azarDe(txt);let s="";while(n--)s+=SIGNOS[Math.floor(azar()*32)];return s};
+const letraDe=k=>Object.keys(LETRAS).find(l=>LETRAS[l]===k);
+const fichaPropia=m=>"P"+signos("lista|"+huella(m),2);
+function fichaDe(m){if(m.custom)return fichaPropia(m);const z=m.theme.match(/^(total-\d):(..)\2$/);
+ return z?Object.keys(LETRAS_MEZCLA).find(l=>LETRAS_MEZCLA[l]===z[1])+z[2]:letraDe(m.theme)}
+/* El último signo es de control: una letra mal copiada no lleva a otra música */
+const claveRonda=(r,m)=>{if(!m)return String(r);const f=fichaDe(m);return r+"-"+f+signos("clave|"+r+f,1)};
+/* Clave tecleada → {r,m} (m null: la música del enlace), {r,falta:true} si es de canciones propias que este móvil no tiene, o null */
+function leerClave(t){const x=t.toUpperCase().replace(/[^A-Z0-9]/g,"").match(/^([1-9]\d?)(?:([A-HJ-NP-Z][A-HJ-NP-Z2-9]*)([A-HJ-NP-Z2-9]))?$/);if(!x)return null;
+ const r=+x[1],f=x[2];if(!f)return {r,m:null};if(signos("clave|"+r+f,1)!==x[3])return null;
+ if(f[0]==="P"){const m=propiasGuardadas().find(m=>fichaPropia(m)===f);return m?{r,m}:{r,falta:true}}
+ const theme=f.length===1?LETRAS[f]:f.length===3&&LETRAS_MEZCLA[f[0]]?LETRAS_MEZCLA[f[0]]+":"+f.slice(1).repeat(2):"";
+ return theme&&cancionesDe(theme)?{r,m:sinRepetir({theme})}:null}
+const sinRepetir=m=>m&&!mismaMusica(m)?m:null; // la del enlace no se guarda aparte
+function propiasGuardadas(){const c=almacen.get(kCarton())||{};return [c,...Object.values(c.previas||{}),almacen.get(kMesa())].map(s=>s&&s.musica).filter(m=>m&&m.custom)}
+function nombreMusica(m){m=m||cfg;if(m.custom&&m.custom.length>=16)return "Canciones propias";
+ return Object.prototype.hasOwnProperty.call(HEREDADOS,m.theme)?HEREDADOS[m.theme].nombre:BUSCAR.has(m.theme)?BUSCAR.get(m.theme).nombre:"Mezcla total"}
+/* Con música nueva, solo se reparten códigos que «encajan» con ella (1 de cada 32). Así el anfitrión ve si alguien se quedó con la anterior */
+const encaja=(cod,m)=>!m||azarDe(cod+"|encaja|"+huella(m))()*32<1;
 const rondaDe=cod=>+(String(cod).split("-")[2]||1),rondaMesa=m=>Number.isInteger(m.ronda)&&m.ronda>0?m.ronda:1;
-function reparto(r){let c;do c=code();while(r>1&&c.startsWith("BM-BM")); // "BM" al principio se confundiría al teclearlo
- if(r>1)c+="-"+r;return {card:cartonDe(c),marked:Array(16).fill(false),code:c,desde:Date.now()}}
-/* Cambia de ronda sin tocar el nombre. La ronda que se deja se guarda: volver a ella da el mismo cartón y las mismas marcas, no otro */
-function pasarARonda(s,r){const {player,sig,previas,...este}=s,p={...previas,[rondaDe(s.code)]:este},n=valeCarton(p[r])?p[r]:reparto(r);delete p[r];
+function reparto(r,m){let c;do{c=code();if(r>1)c+="-"+r}while((r>1&&c.startsWith("BM-BM"))||!encaja(c,m)); // "BM" al principio se confundiría al teclearlo
+ return {card:cartonDe(c,m),marked:Array(16).fill(false),code:c,desde:Date.now(),...(m&&{musica:m})}}
+/* Cambia de ronda sin tocar el nombre. La ronda que se deja se guarda: volver a ella da el mismo cartón y las mismas marcas, no otro.
+   m es la música que dice la clave; null, la del enlace; sin m, no se ha dicho ninguna */
+function pasarARonda(s,r,m){const {player,sig,previas,...este}=s,p={...previas,[rondaDe(s.code)]:este},n=valeCarton(p[r])&&(m===undefined||mismaMusica(p[r].musica,m))?p[r]:reparto(r,m||null);delete p[r];
  return {...n,player,sig:huella(),previas:p}}
 /* La partida empieza con la primera canción del anfitrión. El móvil de un jugador solo puede saberlo por tres vías:
    ha marcado una casilla, ha dicho que ya ha sonado, o en ese mismo móvil se lleva la partida. Una vez fijo, no se suelta. */
@@ -1323,15 +1360,27 @@ function show(v){cerrar();pararAudio();const lluvia=$("#papelillos");if(lluvia)l
 function go(v,url){try{history.pushState({v},"",url||location.href)}catch(e){}show(v);const h=$("h1");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}
 function route(){const h=location.hash;
  if(h.startsWith("#b=")){const c=leer(h);
-  if(c){cfg=c;const v=history.state&&history.state.v;return show(VISTAS[v]&&v!=="crear"?v:"menu")}
+  if(c){cfg=c;if(/&r=/.test(h))return abrirRonda(h);const v=history.state&&history.state.v;return show(VISTAS[v]&&v!=="crear"?v:"menu")}
   avisoCrear="Este enlace llegó incompleto. Conviene pedir que lo manden otra vez y abrirlo entero. Mientras tanto, aquí se puede crear otro bingo."}
  cfg=null;show("crear")}
+/* Enlace del aviso de ronda: es el de la fiesta con «&r=clave» detrás (y «&m=lista» si son canciones propias).
+   Quien ya tiene cartón pasa a esa ronda con su nombre puesto. La barra de direcciones se queda con el enlace de siempre */
+let rondaPedida=null;
+function abrirRonda(h){const q=new URLSearchParams(h.slice(1)),ir=v=>{try{history.replaceState({v},"",h.split("&")[0])}catch(e){}show(v)};
+ let a=null;try{const k=q.get("r")||"";if(q.has("m")){const custom=dec(q.get("m")).map(([t,a])=>({t:String(t),a:String(a||"")})),m={custom},r=parseInt(k,10);
+   if(custom.length>=16&&r>1&&r<=RONDA_MAX&&claveRonda(r,m)===k)a={r,m:sinRepetir(m)}}else a=leerClave(k)}catch(e){}
+ if(!a||a.falta){ir("menu");return dialogo(`<h2>Falta la música de la ronda</h2><p>El mensaje llegó incompleto. Pide al anfitrión que lo mande otra vez y ábrelo entero. Tu nombre y tu cartón siguen aquí.</p><div class="pila"><button class="btn rojo" data-a="cerrar">Entendido</button></div>`)}
+ const k=kCarton(),s=almacen.get(k);
+ if(valeCarton(s)&&s.player){almacen.set(k,conRonda(s,a));return ir("carton")}
+ const mesa=almacen.get(kMesa());if(valeMesa(mesa)&&rondaMesa(mesa)===a.r&&mismaMusica(mesa.musica,a.m))return ir("host"); // el anfitrión ha tocado su propio mensaje
+ rondaPedida={...a,de:cfg};ir("carton")}
+const conRonda=(s,a)=>{const r=rondaDe(s.code);return a.r<r||(a.r===r&&mismaMusica(s.musica,a.m))?s:pasarARonda(s,a.r,a.m)}; // un mensaje viejo no hace retroceder
 addEventListener("popstate",route);addEventListener("hashchange",route);
 
 /* ===== Pantalla: crear ===== */
-function canciones(){ // "Título — Artista"; también vale con guion corto entre espacios
+function canciones(texto=borrador.texto){ // "Título — Artista"; también vale con guion corto entre espacios
  const vistas=new Set();
- return borrador.texto.split("\n").map(s=>s.trim()).filter(Boolean).map(l=>{const m=l.match(/^(.*?)(?:\s*—\s*|\s+[–-]\s+)(.*)$/);
+ return texto.split("\n").map(s=>s.trim()).filter(Boolean).map(l=>{const m=l.match(/^(.*?)(?:\s*—\s*|\s+[–-]\s+)(.*)$/);
   return m&&m[1]?{t:m[1].trim(),a:m[2].trim()}:{t:l,a:""}}).filter(s=>{const k=(s.t+"|"+s.a).toLowerCase();return !vistas.has(k)&&vistas.add(k)})}
 function vCrear(){
  const ops=[...(enPuente()?[["clasicos","Clásicos de siempre","De los 70 a los 90 y Navidad","45","#FFCE2E",true,"ancho"]]:[]),
@@ -1373,7 +1422,9 @@ function vCrear(){
  alEnviar("#fcrear",()=>{create()});
 }
 function pintarTema(){app.querySelectorAll(".tema").forEach(l=>l.classList.toggle("on",l.firstChild.checked));$("#zona").hidden=!borrador.propias;contar()}
-function contar(){const n=canciones().length;$("#cuenta").textContent=n>=16?`${n} canciones. Lista completa.`:`${n} de 16 canciones. ${n===15?"Falta 1.":"Faltan "+(16-n)+"."}`}
+const cuentaDe=n=>n>=16?`${n} canciones. Lista completa.`:`${n} de 16 canciones. ${n===15?"Falta 1.":"Faltan "+(16-n)+"."}`;
+const pocas=(lista,texto)=>`Hacen falta al menos 16 canciones y hay ${lista.length}.${texto.split("\n").filter(l=>l.trim()).length>lista.length?" Las repetidas cuentan una sola vez.":""} Se pueden añadir más o elegir una de las listas preparadas.`;
+function contar(){$("#cuenta").textContent=cuentaDe(canciones().length)}
 function abanico(){const p=borrador.propias&&canciones().length>=16?canciones():cancionesDe(temaElegido()),s=shuffle(p).slice(0,16);
  const caja=$("#abanico"),linea=[4,5,6,7,9,2],vacio='<div class="casillas">'+'<div class="casilla"></div>'.repeat(16)+'</div>';
  caja.innerHTML=`<div class="carton detras i" style="--serie:${SERIES[1][0]}"><header><span class="cartel">&nbsp;</span></header>${vacio}</div><div class="carton detras d" style="--serie:${SERIES[2][0]}"><header><span class="cartel">&nbsp;</span></header>${vacio}</div>
@@ -1384,8 +1435,7 @@ function abanico(){const p=borrador.propias&&canciones().length>=16?canciones():
 }
 function create(){
  const lista=borrador.propias?canciones():null;
- if(lista&&lista.length<16){const e=$("#error"),bruto=borrador.texto.split("\n").filter(l=>l.trim()).length;
-  e.textContent=`Hacen falta al menos 16 canciones y hay ${lista.length}.${bruto>lista.length?" Las repetidas cuentan una sola vez.":""} Se pueden añadir más o elegir una de las listas preparadas.`;
+ if(lista&&lista.length<16){const e=$("#error");e.textContent=pocas(lista,borrador.texto);
   e.hidden=false;$("#fcustom").focus({preventScroll:true});e.scrollIntoView({block:"center"});return}
  cfg={name:borrador.name.trim()||"Mi fiesta",theme:temaElegido(),custom:lista};
  go("listo","#b="+enc(cfg));
@@ -1461,7 +1511,7 @@ const hechas=m=>LINEAS.filter(l=>l.every(i=>m[i]));
 function vCarton(){const k=kCarton();state=almacen.get(k);if(!valeCarton(state))state=null;
  if(!state||!state.player)return vNombre(k);
  state.sig=huella();if(empezada(state))state.empezado=true;almacen.set(k,state);
- const songs=songsOf(cfg),r=rondaDe(state.code),fija=state.empezado;colorSerie(state.code);
+ const songs=cancionesEn(state),r=rondaDe(state.code),fija=state.empezado;colorSerie(state.code);
  app.innerHTML=`<div class="vista"><h1 class="oculto">Cartón de ${esc(state.player)}</h1><div class="barra">${logo()}<div class="marcador"><b class="nronda" id="ronda">Ronda ${r}</b><span id="marcador"></span></div></div>
  <div class="carton"><header><span><span class="cartel" id="quien">${esc(state.player)}</span><span class="jugador">${esc(cfg.name)}</span></span><span class="serie" id="serie">${esc(state.code)}</span></header>
  <div class="casillas" id="casillas">${state.card.map((si,i)=>`<button class="casilla" data-a="mark" data-i="${i}"><b>${silabas(songs[si].t)}</b>${songs[si].a?`<span>${esc(songs[si].a)}</span>`:""}</button>`).join("")}</div></div>
@@ -1483,7 +1533,7 @@ function vNombre(k){const previo=state;colorSerie(previo?previo.code:"BM-AAAB");
   if(!n){$("#sinNombre").hidden=false;$("#jugador").focus();return}
   almacen.set("bm-jugador",n);
   const g=almacen.get(k);let s=previo||(valeCarton(g)?g:reparto(1)); // otra pestaña puede haberlo recibido ya
-  s.player=n;s.sig=huella();almacen.set(k,s);show("carton")})}
+  s.player=n;s.sig=huella();if(rondaPedida&&rondaPedida.de===cfg)s=conRonda(s,rondaPedida);rondaPedida=null;almacen.set(k,s);show("carton")})}
 function pintarMarcas(){const m=state.marked,n=m.filter(Boolean).length,L=hechas(m),premio=new Set(L.flat());
  $("#marcador").textContent=`${n} de 16`;
  document.querySelectorAll("#casillas .casilla").forEach((c,i)=>{c.classList.toggle("si",!!m[i]);c.classList.toggle("premio",n<16&&premio.has(i));c.setAttribute("aria-pressed",!!m[i])});
@@ -1500,7 +1550,7 @@ function mark(i){const m=state.marked,antes=hechas(m).length;m[i]=!m[i];state.em
  const b=document.querySelectorAll("#casillas .casilla")[i];b.classList.remove("sello");void b.offsetWidth;if(m[i])b.classList.add("sello");
  const n=m.filter(Boolean).length;voz.textContent=n===16?"Cartón completo. Ya se puede cantar bingo.":!antes&&hechas(m).length?"Hay línea. Ya se puede cantar.":`${n} de 16`}
 function cantar(tipo){const bingo=tipo==="bingo",L=hechas(state.marked);if(bingo?state.marked.includes(false):!L.length)return;
- const songs=songsOf(cfg),repetida=(state.cantado||{})[tipo];state.cantado={...state.cantado,[tipo]:true};almacen.set(kCarton(),state);pintarMarcas();
+ const songs=cancionesEn(state),repetida=(state.cantado||{})[tipo];state.cantado={...state.cantado,[tipo]:true};almacen.set(kCarton(),state);pintarMarcas();
  dialogo(`<h2>${bingo?"¡Bingo!":"¡Línea!"}</h2><p class="cartel" style="margin:0 0 14px;font-size:30px">${esc(state.player)}</p><p style="margin:0 0 14px"><span class="serie" id="codigoCanto">${esc(state.code)}</span></p>
  ${bingo?"":`<p style="margin:0 0 14px;font-weight:700">${L[0].map(i=>esc(songs[state.card[i]].t)).join("<br>")}</p>`}
  <p style="margin:0 0 18px;font-size:18px">${comprobable(state)?"Falta un paso: el anfitrión teclea este código y comprueba si las canciones han sonado.":"Falta un paso: el anfitrión compara este cartón con su lista de canciones ya sonadas."} Gana el primer canto válido.</p>
@@ -1511,16 +1561,23 @@ function cantar(tipo){const bingo=tipo==="bingo",L=hechas(state.marked);if(bingo
 
 /* Selector de ronda, para jugadores y para el anfitrión. La primera opción es la que toca casi siempre */
 let rondaElegida=1;
-function elegirRonda(actual,propuesta,texto,aviso,boton,fn){
+function elegirRonda(actual,musica,propuesta,texto,aviso,boton,fn,clave=""){
  dialogo(`<h2>¿Por qué ronda vais?</h2><p>${texto}</p><div class="paso"><button class="btn linea" id="menos" aria-label="Una ronda menos">−</button><output id="rondaN" aria-live="polite"></output><button class="btn linea" id="mas" aria-label="Una ronda más">+</button></div>
- <p class="nota" id="rondaAviso"></p><div class="pila"><button class="btn rojo" id="irRonda"></button><button class="btn linea" data-a="cerrar">Cancelar</button></div>`);
+ <label class="campo" for="fclave">Si hay música nueva, escribe la clave</label><input type="text" id="fclave" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Ej.: ${claveRonda(2,{theme:"los80-1"})}" aria-describedby="rondaAviso" value="${esc(clave)}">
+ <p class="nota" id="rondaAviso" aria-live="polite"></p><div class="pila"><button class="btn rojo" id="irRonda"></button><button class="btn linea" data-a="cerrar">Cancelar</button></div>`);
+ const campo=$("#fclave"),b=$("#irRonda"),av=$("#rondaAviso");let k=null; // k: lo que dice la clave; null si no hay
  const pon=n=>{rondaElegida=Math.min(RONDA_MAX,Math.max(1,n));$("#rondaN").textContent=rondaElegida;$("#menos").disabled=rondaElegida<=1;$("#mas").disabled=rondaElegida>=RONDA_MAX;
-  const ya=rondaElegida===actual;$("#irRonda").disabled=ya;$("#irRonda").textContent=ya?`Ya estás en la ronda ${actual}`:boton(rondaElegida);$("#rondaAviso").textContent=ya?"":aviso(rondaElegida)};
- $("#menos").onclick=()=>pon(rondaElegida-1);$("#mas").onclick=()=>pon(rondaElegida+1);$("#irRonda").onclick=()=>{const n=rondaElegida;cerrar();fn(n)};pon(propuesta)}
-function otraRonda(){const r=rondaDe(state.code),m=almacen.get(kMesa());
- elegirRonda(r,valeMesa(m)&&rondaMesa(m)>r?rondaMesa(m):r+1,"El anfitrión la tiene escrita arriba en su pantalla.",
-  n=>valeCarton((state.previas||{})[n])?"Vuelve tu cartón de esa ronda, con sus marcas.":"Cartón nuevo y sin marcas. Tu nombre se queda.",n=>`Ir a la ronda ${n}`,
-  n=>{const k=kCarton();almacen.set(k,pasarARonda(state,n));show("carton");voz.textContent=`Ronda ${n}. Cartón ${state.code}`})}
+  const ya=rondaElegida===actual&&(!k||mismaMusica(k.m,musica));b.disabled=ya;b.textContent=ya?`Ya estás en la ronda ${actual}`:boton(rondaElegida)+(k?": "+nombreMusica(k.m):"");av.textContent=ya?"":aviso(rondaElegida,k)};
+ const lee=()=>{k=null;const t=campo.value.trim();if(!t)return pon(rondaElegida);const x=leerClave(t);
+  if(x&&!x.falta){k=x;return pon(x.r)}
+  b.disabled=true;b.textContent="Falta la clave";av.textContent=x?"Esta ronda lleva canciones propias. Abre el mensaje que ha mandado el anfitrión: tu nombre se queda.":"Clave incompleta o con una letra cambiada. Cópiala como sale en la pantalla del anfitrión."};
+ const paso=d=>{campo.value="";k=null;pon(rondaElegida+d)};
+ $("#menos").onclick=()=>paso(-1);$("#mas").onclick=()=>paso(1);campo.oninput=lee;campo.onkeydown=e=>{if(e.key==="Enter"&&!b.disabled)b.click()};
+ b.onclick=()=>{const n=rondaElegida,m=k?k.m:undefined;cerrar();fn(n,m)};pon(propuesta);if(clave)lee()}
+function otraRonda(){const r=rondaDe(state.code),m=almacen.get(kMesa()),aqui=valeMesa(m)&&rondaMesa(m)>r; // en este mismo móvil se lleva la partida
+ elegirRonda(r,state.musica,aqui?rondaMesa(m):r+1,"El anfitrión la tiene escrita arriba en su pantalla.",
+  (n,k)=>{const p=(state.previas||{})[n];return valeCarton(p)&&(!k||mismaMusica(p.musica,k.m))?"Vuelve tu cartón de esa ronda, con sus marcas.":`Cartón nuevo y sin marcas${k?"":", con la música del enlace"}. Tu nombre se queda.`},n=>`Ir a la ronda ${n}`,
+  (n,mus)=>{const k=kCarton();almacen.set(k,pasarARonda(state,n,mus));show("carton");voz.textContent=`Ronda ${n}. Cartón ${state.code}`},aqui&&m.musica?claveRonda(rondaMesa(m),m.musica):"")}
 
 /* Con línea la partida sigue: manda «Volver al cartón». Con bingo ya ha terminado: manda «Compartir mi victoria» */
 function botonesVictoria(tipo){const bingo=tipo==="bingo";
@@ -1568,24 +1625,24 @@ async function copiarVictoria(todo){const est=$("#estadoVictoria");if(!est)retur
  est.textContent=ok?`Texto copiado. Pégalo donde quieras y menciona a ${ARROBA}.`:"Mantén pulsado el texto para copiarlo."}
 
 /* ===== Pantalla: anfitrión ===== */
-const mesaNueva=r=>({deck:shuffle(songsOf(cfg).map((_,i)=>i)),pos:-1,revealed:false,ronda:r});
+const mesaNueva=(r,m)=>({deck:shuffle(songsOf(m||cfg).map((_,i)=>i)),pos:-1,revealed:false,ronda:r,...(m&&{musica:m})});
 function vHost(){const k=kMesa();state=almacen.get(k);
  if(!valeMesa(state))state=mesaNueva(1);
  state.sig=huella();almacen.set(k,state);pintarHost()}
-function pintarHost(){const songs=songsOf(cfg),p=state.pos,cur=p>=0?songs[state.deck[p]]:null,fin=p>=songs.length-1,rev=state.revealed;
+function pintarHost(){const songs=cancionesEn(state),p=state.pos,cur=p>=0?songs[state.deck[p]]:null,fin=p>=songs.length-1,rev=state.revealed;
  const sig=`<button class="btn ${cur&&!rev?"linea":""}" data-a="nextSong" id="siguiente" ${fin?"disabled":""}>${fin?"No quedan canciones":cur?"Siguiente canción":"Poner la primera canción"}</button>`;
  const busca=cur?"https://open.spotify.com/search/"+encodeURIComponent(cur.a+" "+cur.t):"";
  const spo=cur?`<button class="btn" data-a="reproducir" id="reproducir">▶ Escuchar fragmento aquí</button><div class="avance" id="avance" aria-hidden="true" hidden><i></i><span></span></div><p class="nota" id="estadoAudio" aria-live="polite"></p><a class="btn papel" id="spotify" target="_blank" rel="noopener" href="${esc(cur.u||busca)}">Abrir en Spotify</a>${cur.u?`<a class="enlace" id="buscar" style="text-align:center" target="_blank" rel="noopener" href="${esc(busca)}">Buscar la canción en Spotify</a>`:""}`:"";
  const reve=cur&&!rev?`<button class="btn" data-a="revelar" id="revelar">Revelar título</button>`:"";
  const lista=state.deck.slice(0,p+1).map((i,n)=>[n+1,songs[i],n<p||rev]).reverse();
  app.innerHTML=`<div class="vista ancha">${logo()}<h1 class="oculto">Anfitrión de ${esc(cfg.name)}</h1><div class="hostgrid"><div>
- <b class="nronda" id="ronda">Ronda ${rondaMesa(state)}</b><p class="vaiven">${cur?`Canción ${p+1} de ${songs.length}`:esc(cfg.name)}</p>
+ <b class="nronda" id="ronda">Ronda ${rondaMesa(state)}</b>${state.musica?`<p class="clave" id="claveVista">${state.musica.custom?"":`Clave <b>${claveRonda(rondaMesa(state),state.musica)}</b>`}<span>${esc(nombreMusica(state.musica))}</span></p>`:""}<p class="vaiven">${cur?`Canción ${p+1} de ${songs.length}`:esc(cfg.name)}</p>
  <div class="plato ${cur&&!rev?"suena":""}">${disco(cur?p+1:songs.length,cur&&!rev?"#FF8FA9":"#FFCE2E")}</div>
  <div class="cancion" id="cancion" aria-live="polite">${cur?rev?`<div class="cartel">${esc(cur.t)}</div><p>${esc(cur.a)}</p>`:`<div class="cartel">¿Quién la reconoce?</div>`:`<div class="cartel">Baraja lista</div><p>${songs.length} canciones mezcladas</p>`}</div>
  <div class="pila">${cur&&!rev?spo+reve+sig:sig+spo}${cur&&!rev?`<p class="nota">Spotify enseña el título: que los jugadores no miren esta pantalla.</p>`:""}</div></div>
  <div>${premiosHtml()}<section class="hoja sonadas"><h2>Ya sonadas</h2>${lista.length?`<ol id="sonadas">${lista.map(([n,s,ver])=>`<li><i>${n}</i><div>${ver?`<b>${esc(s.t)}</b><span>${esc(s.a)}</span>`:"<b>Sonando ahora</b>"}</div></li>`).join("")}</ol>`:`<p style="margin-top:10px">Aquí se apuntan solas. Son la referencia para dar por buena una línea o un bingo.</p>`}</section>
- ${playlistHtml()}<div class="pila" style="margin-top:18px">${cur?`<button class="btn linea" id="nuevaPartida" data-a="nuevaPartida">Jugar otra ronda con el mismo enlace</button>`:`<button class="btn linea" data-a="barajar">Volver a barajar</button><button class="btn linea" data-a="fijarRonda">Cambiar el número de ronda</button>`}<button class="btn linea" data-a="menu">Volver al inicio de la fiesta</button></div></div></div></div>${bucle()}`;pintarAudio()}
-function playlistHtml(){if(cfg.custom)return "";const mz=MEZCLAS[cfg.theme.split(":")[0]],ts=(mz||[cfg.theme]).map(k=>BUSCAR.get(k)).filter(t=>t&&/^https:\/\/open\.spotify\.com\/playlist\/\w+/.test(t.playlist));
+ ${playlistHtml()}<div class="pila" style="margin-top:18px">${cur?`<button class="btn linea" id="nuevaPartida" data-a="nuevaPartida">Jugar otra ronda con el mismo enlace</button>`:`<button class="btn linea" data-a="barajar">Volver a barajar</button><button class="btn linea" data-a="fijarRonda">Cambiar el número de ronda</button>${rondaMesa(state)>1?`<button class="btn linea" id="cambiarMusica" data-a="cambiarMusica">Cambiar la música de esta ronda</button>`:""}`}${state.musica?`<button class="btn linea" id="repetirAviso" data-a="repetirAviso">Volver a avisar de esta ronda</button>`:""}<button class="btn linea" data-a="menu">Volver al inicio de la fiesta</button></div></div></div></div>${bucle()}`;pintarAudio()}
+function playlistHtml(){const mu=musicaDe(state);if(mu.custom)return "";const mz=MEZCLAS[mu.theme.split(":")[0]],ts=(mz||[mu.theme]).map(k=>BUSCAR.get(k)).filter(t=>t&&/^https:\/\/open\.spotify\.com\/playlist\/\w+/.test(t.playlist));
  if(!ts.length)return "";const de=t=>`target="_blank" rel="noopener" href="${esc(t.playlist)}"`;
  return `<section class="hoja listas"><h2>${mz?"Playlists de esta mezcla":"Playlist oficial"}</h2><p>El orden del bingo lo marca esta pantalla, no la playlist.</p>${mz?`<ul>${ts.map(t=>`<li><a ${de(t)}>${esc(t.nombre)}</a></li>`).join("")}</ul>`:`<a class="btn vino" id="playlist" ${de(ts[0])}>Abrir ${esc(ts[0].nombre)} en Spotify</a>`}</section>`}
 /* ===== Fragmento de 30 segundos =====
@@ -1615,7 +1672,7 @@ function pintarAvance(){const v=$("#avance"),a=audioActual;if(!v)return;v.hidden
  v.style.setProperty("--va",s/d);v.querySelector("span").textContent=mmss(s)+" / "+mmss(Math.round(d))}
 async function sonar(a){try{await a.play()}catch(e){if(a!==audioActual||(e&&e.name==="AbortError"))return;
   if(e&&e.name==="NotAllowedError")return faseAudio("lista");pararAudio();faseAudio("error")}}
-async function reproducir(){const songs=songsOf(cfg),cur=songs[state.deck[state.pos]];if(!cur||AU.fase==="cargando"||AU.fase==="nada")return;
+async function reproducir(){const songs=cancionesEn(state),cur=songs[state.deck[state.pos]];if(!cur||AU.fase==="cargando"||AU.fase==="nada")return;
  if(audioActual)return AU.fase==="sonando"?audioActual.pause():sonar(audioActual); // misma canción: pausa o sigue, sin volver a buscar
  const p=++AU.pedido;faseAudio("cargando");
  setTimeout(()=>{if(p===AU.pedido&&AU.fase==="cargando"){pararAudio();faseAudio("error")}},12000);
@@ -1637,7 +1694,7 @@ async function reproducir(){const songs=songsOf(cfg),cur=songs[state.deck[state.
   await sonar(a);
  }catch(e){if(p===AU.pedido){pararAudio();faseAudio("error")}}}
 document.addEventListener("click",e=>{if(audioActual&&e.target.closest("#spotify,#buscar,#playlist"))audioActual.pause()}); // que no suenen las dos a la vez
-function nextSong(){pararAudio();if(state.pos>=songsOf(cfg).length-1)return;state.pos++;state.revealed=false;if(!state.pos)state.inicio=Date.now(); // aquí empieza la partida
+function nextSong(){pararAudio();if(state.pos>=cancionesEn(state).length-1)return;state.pos++;state.revealed=false;if(!state.pos)state.inicio=Date.now(); // aquí empieza la partida
  almacen.set(kMesa(),state);pintarHost();enfocar("#spotify")}
 function revelar(){state.revealed=true;almacen.set(kMesa(),state);pintarHost();enfocar("#siguiente")}
 function enfocar(s){const e=$(s);if(e)e.focus({preventScroll:true})}
@@ -1648,7 +1705,7 @@ const ganador=t=>(state.premios||{})[t];
 function premiosHtml(){return `<section class="hoja premios" style="margin-top:22px"><h2>Línea y bingo</h2><dl>${PREMIOS.map(([t,n])=>{const g=ganador(t);
  return `<div><dt>${n}</dt><dd id="premio-${t}">${g?`<b>${esc(g.nombre)}</b>${esc(g.cod)}, en la canción ${g.n}. <button class="enlace" style="padding:0;min-height:44px" data-a="anular" data-t="${t}">Anular</button> <button class="enlace" style="padding:0 0 0 12px;min-height:44px" data-a="anunciar" data-t="${t}">Avisar</button>`:"Sin ganador todavía"}</dd></div>`}).join("")}</dl>
  <button class="btn rojo" id="comprobar" data-a="comprobar">Comprobar un cartón</button></section>`}
-function examinar(cod){const cuando=cartonDe(cod).map(i=>{const n=state.deck.indexOf(i);return n<=state.pos?n+1:0});
+function examinar(cod){const cuando=cartonDe(cod,state.musica).map(i=>{const n=state.deck.indexOf(i);return n<=state.pos?n+1:0});
  const lineas=LINEAS.filter(l=>l.every(i=>cuando[i])).map(l=>Math.max(...l.map(i=>cuando[i])));
  return {cuando,linea:lineas.length?Math.min(...lineas):0,bingo:cuando.every(Boolean)?Math.max(...cuando):0}}
 function comprobar(){dialogo(`<h2>Comprobar un cartón</h2><p>Quien canta enseña su código. Son 4 letras o números${rondaMesa(state)>1?`, y al final el número de ronda: -${rondaMesa(state)}`:""}.</p>
@@ -1658,12 +1715,16 @@ function comprobar(){dialogo(`<h2>Comprobar un cartón</h2><p>Quien canta enseñ
  $("#cod").focus();
  alEnviar("#fcod",()=>{const cod=leerCodigo($("#cod").value),m=$("#malcod"),va=rondaMesa(state);
   if(!cod){m.hidden=false;m.textContent="El código lleva 4 caracteres y nunca usa O, I, 0 ni 1."+(va>1?` Al final va la ronda: -${va}.`:"");$("#fallo").innerHTML="";return}
-  m.hidden=true;if(rondaDe(cod)!==va)return otraRondaDistinta(cod);veredicto(cod)})}
+  m.hidden=true;if(rondaDe(cod)!==va)return otraRondaDistinta(cod);if(!encaja(cod,state.musica))return otraMusica(cod);veredicto(cod)})}
+const comoPonerse=()=>{const r=rondaMesa(state),m=state.musica;return m&&m.custom?"abrir el mensaje de esta ronda":`tocar «Jugar otra ronda» y ${m?`escribir la clave ${claveRonda(r,m)}`:`elegir la ${r}`}`};
+/* El código no encaja con la música de la ronda: letra mal tecleada, o un móvil que pasó de ronda sin la clave */
+function otraMusica(cod){$("#fallo").innerHTML=`<div class="fallo"><div id="fallo-musica"><b>Este código no es de la música de esta ronda</b>Primero, repasa las letras. Si están bien, su móvil sigue con otra música: tiene que ${comoPonerse()}, y recibe cartón nuevo sin volver a poner el nombre.</div></div>
+ <button class="enlace" id="igualmente">Comprobarlo igualmente</button>`;$("#igualmente").onclick=()=>veredicto(cod)}
 /* El cartón es de otra ronda. Se explica cómo ponerse al día y se deja la última palabra al anfitrión */
 function otraRondaDistinta(cod){const r=rondaDe(cod),va=rondaMesa(state);
- $("#fallo").innerHTML=`<div class="fallo"><div id="fallo-ronda"><b>Es un cartón de la ronda ${r} y vais por la ${va}</b>${va>1&&r===1?`Si en su móvil el código acaba en -${va}, hay que teclearlo entero. Si no, `:"Para jugar esta, "}tiene que tocar «Jugar otra ronda» y elegir la ${va}: recibe cartón nuevo sin volver a poner el nombre.</div></div>
+ $("#fallo").innerHTML=`<div class="fallo"><div id="fallo-ronda"><b>Es un cartón de la ronda ${r} y vais por la ${va}</b>${va>1&&r===1?`Si en su móvil el código acaba en -${va}, hay que teclearlo entero. Si no, `:"Para jugar esta, "}tiene que ${comoPonerse()}: recibe cartón nuevo sin volver a poner el nombre.</div></div>
  <button class="enlace" id="igualmente">Comprobar este cartón con lo que ha sonado en la ronda ${va}</button>`;$("#igualmente").onclick=()=>veredicto(cod)}
-function veredicto(cod){const r=examinar(cod),songs=songsOf(cfg),card=cartonDe(cod),hay=r.cuando.filter(Boolean).length,libre=PREMIOS.filter(([t])=>r[t]&&!ganador(t));
+function veredicto(cod){const r=examinar(cod),songs=cancionesEn(state),card=cartonDe(cod,state.musica),hay=r.cuando.filter(Boolean).length,libre=PREMIOS.filter(([t])=>r[t]&&!ganador(t));
  $("#fallo").innerHTML=`<div class="fallo">${PREMIOS.map(([t,n])=>{const g=ganador(t),ok=r[t]&&!g;
   return `<div class="${ok?"vale":""}" id="fallo-${t}"><b>${g?`${n}: ya tiene ganador`:ok?(t==="bingo"?"Bingo válido":"Línea válida"):`${n}: no hay`}</b>${g?`${esc(g.nombre)} (${esc(g.cod)}) fue el primer canto válido, en la canción ${g.n}.`:ok?`Completa desde la canción ${r[t]}.`:t==="bingo"?`Han sonado ${hay} de sus 16 canciones.`:"Con lo que ha sonado, ninguna fila, columna ni diagonal está completa."}</div>`}).join("")}</div>
  ${libre.length?`<label for="nomg" style="font-weight:700">Nombre de quien canta</label><input type="text" id="nomg" maxlength="24" autocomplete="off" style="margin:8px 0 12px"><div class="pila" style="margin-bottom:16px">${libre.map(([t,n])=>`<button class="btn" data-a="premiar" data-t="${t}" data-c="${cod}">${t==="linea"?"Dar la línea por buena":"Dar el bingo por bueno"}</button>`).join("")}</div>`:""}
@@ -1688,8 +1749,38 @@ function anunciar(b){const t=b.dataset.t,g=ganador(t),bingo=t==="bingo",r=rondaM
  <p class="nota" id="limite" style="margin:0 0 16px">Los demás móviles no reciben este aviso solos. Enseña esta pantalla, dilo en voz alta o mándalo al grupo.</p>
  <div class="pila"><a class="btn" id="avisarGrupo" ${paraGrupo(textoAviso(t))}>${IC.wa}Avisar en el grupo</a>
  ${bingo&&r<RONDA_MAX?`<button class="btn linea" data-a="nuevaPartida">Jugar otra ronda con el mismo enlace</button>`:""}<button class="btn linea" data-a="cerrar">${bingo?"Cerrar":"Seguir la partida"}</button></div>`,"fiesta"+(bingo?"":" linea-ok"))}
-function anunciarRonda(r){dialogo(`<h2>Ronda ${r} lista</h2><p>Dilo en voz alta: «Vamos por la ronda ${r}. En vuestro cartón, tocad <b>Jugar otra ronda</b>». El enlace y el QR son los mismos.</p>
+const urlRonda=(r,m)=>urlBingo()+"&r="+claveRonda(r,m)+(m.custom?"&m="+enc(m.custom.map(c=>[c.t,c.a])):"");
+function anunciarRonda(r){const m=state.musica;if(m)return anunciarMusica(r,m);
+ dialogo(`<h2>Ronda ${r} lista</h2><p>Dilo en voz alta: «Vamos por la ronda ${r}. En vuestro cartón, tocad <b>Jugar otra ronda</b>». El enlace y el QR son los mismos.</p>
  <div class="pila"><a class="btn" id="avisarRonda" ${paraGrupo(`${cfg.name}: vamos por la ronda ${r}. En tu cartón, toca «Jugar otra ronda» y elige la ${r}. El enlace es el mismo: ${urlBingo()}`)}>${IC.wa}Avisar en el grupo</a><button class="btn linea" data-a="cerrar">Seguir</button></div>`)}
+/* Ronda con música nueva: la clave se dice en voz alta; quien toca el mensaje no tiene que escribir nada */
+function anunciarMusica(r,m){const url=urlRonda(r,m),k=claveRonda(r,m),n=nombreMusica(m),propia=!!m.custom,q=propia?qr(url):null;
+ dialogo(`<h2>Ronda ${r} lista</h2><p style="margin-bottom:14px"><b>${esc(n)}.</b> El enlace y el QR de la fiesta son los mismos y nadie pierde su nombre.</p>
+ ${propia?`<p id="avisoPropias" style="margin-top:0">Tu lista solo está en este móvil. Mándala al grupo: al tocar el mensaje, cada cartón pasa a la ronda ${r}.</p>`
+ :`<p class="grande" id="claveAnuncio">${k}</p><p style="margin-top:0">Dilo en voz alta: «En vuestro cartón, tocad <b>Jugar otra ronda</b> y escribid la clave». O mándalo al grupo: al tocar el mensaje se pasa solo.</p>`}
+ <div class="pila"><a class="btn" id="avisarRonda" ${paraGrupo(`${cfg.name}: ronda ${r} con música nueva (${n}). Toca aquí y sale tu cartón nuevo, con tu nombre puesto: ${url}`)}>${IC.wa}Avisar en el grupo</a>
+ <label class="oculto" for="link">Enlace de la ronda</label><input type="text" class="url" id="link" readonly value="${esc(url)}"><button class="btn linea" data-a="copiar">Copiar enlace</button>
+ ${q?`<details id="qrRonda"><summary>QR de esta lista, para quien no esté en el grupo</summary>${qrSvg(q)}</details>`:""}
+ <button class="btn linea" data-a="cerrar">Seguir</button></div>`)}
+/* Elegir música al pasar de ronda. Por defecto sigue la misma: aceptar sin tocar nada hace lo de siempre */
+function elegirMusica(r,titulo,texto,boton){const ahora=state.musica||null,temas=TEMAS.filter(t=>t.listo&&letraDe(t.clave)),op=(v,t)=>`<option value="${v}">${esc(t)}</option>`;
+ dialogo(`<h2>${titulo}</h2><p>${texto}</p>
+ <label class="campo" for="fmusica">Música de la ronda ${r}</label><select id="fmusica">${op("igual","La misma: "+nombreMusica(ahora))}${ahora?op("enlace","La del principio: "+nombreMusica(null)):""}${op("propias","Mis propias canciones")}${mezclaLista()?op("total","Mezcla total"):""}${op("aleatorio","Aleatorio: que el azar elija tema")}<optgroup label="Temas">${temas.map(t=>op(t.clave,t.nombre)).join("")}</optgroup></select>
+ <div id="zonaRonda" hidden><label class="campo" for="flista">Una canción por línea</label><p class="nota" style="text-align:left;margin:0 0 8px">Título — Artista. Mínimo, 16 canciones.</p><textarea id="flista" rows="7" aria-describedby="cuentaRonda" placeholder="Paquito el Chocolatero — Gustavo Pascual"></textarea>
+ <p class="cuenta" id="cuentaRonda" style="margin-bottom:0"></p><button class="enlace" type="button" id="partir">Partir de la lista de ahora y editarla</button></div>
+ <p class="aviso" id="errorRonda" role="alert" hidden></p>
+ <div class="pila" style="margin-top:18px"><button class="btn rojo" id="si">${boton}</button><button class="btn linea" data-a="cerrar">Cancelar</button></div>`);
+ const sel=$("#fmusica"),ta=$("#flista"),err=$("#errorRonda"),deAhora=()=>songsOf(ahora||cfg).map(c=>c.a?c.t+" — "+c.a:c.t).join("\n");
+ const cuenta=()=>{err.hidden=true;$("#cuentaRonda").textContent=cuentaDe(canciones(ta.value).length)};
+ if(musicaDe(state).custom)ta.value=deAhora(); // ya eran propias: se editan
+ sel.onchange=()=>{$("#zonaRonda").hidden=sel.value!=="propias";cuenta()};ta.oninput=cuenta;$("#partir").onclick=()=>{ta.value=deAhora();cuenta();ta.focus()};
+ $("#si").onclick=()=>{const v=sel.value;let m=ahora;
+  if(v==="enlace")m=null;
+  else if(v==="propias"){const lista=canciones(ta.value);if(lista.length<16){err.textContent=pocas(lista,ta.value);err.hidden=false;ta.focus({preventScroll:true});err.scrollIntoView({block:"center"});return}m={custom:lista}}
+  else if(v==="total")m={theme:mezclaDeHoy()+":"+code().slice(3,5).repeat(2)};
+  else if(v==="aleatorio"){const otros=temas.filter(t=>t.clave!==musicaDe(state).theme);m={theme:otros[Math.floor(Math.random()*otros.length)].clave}}
+  else if(v!=="igual")m={theme:v};
+  cerrar();almacen.set(kMesa(),{...mesaNueva(r,sinRepetir(m)),sig:huella()});show("host");anunciarRonda(r)}}
 
 /* ===== Diálogos propios (confirm y alert fallan en algunos navegadores integrados) ===== */
 let volverA=null;
@@ -1722,13 +1813,16 @@ const ACC={
  nuevoCarton(){const libre=()=>{const g=almacen.get(kCarton());if(valeCarton(g)&&g.code===state.code&&!empezada(g))return true;show("carton");return false}; // se mira lo guardado, no la pantalla
   if(!libre())return;
   dialogo(`<h2>¿Ha sonado ya la primera canción?</h2><p>El cartón solo se cambia antes de empezar.</p><div class="pila"><button class="btn rojo" id="si">Aún no: cambiar cartón</button><button class="btn linea" id="yaSono">Ya ha sonado: me quedo este</button><button class="btn linea" data-a="cerrar">Cancelar</button></div>`);
-  $("#si").onclick=()=>{cerrar();if(!libre())return;const {player,sig,previas}=state;almacen.set(kCarton(),{...reparto(rondaDe(state.code)),player,sig,previas});show("carton")};
+  $("#si").onclick=()=>{cerrar();if(!libre())return;const {player,sig,previas}=state;almacen.set(kCarton(),{...reparto(rondaDe(state.code),state.musica),player,sig,previas});show("carton")};
   $("#yaSono").onclick=()=>{cerrar();if(!libre())return;state.empezado=true;almacen.set(kCarton(),state);show("carton")}},
  nuevaPartida(){const r=rondaMesa(state);if(r>=RONDA_MAX)return;
-  preguntar(`¿Empezar la ronda ${r+1}?`,`Se baraja otra vez y se borran las canciones sonadas y los ganadores de la ronda ${r}. El enlace y el QR no cambian.`,`Sí, ronda ${r+1}`,()=>{almacen.set(kMesa(),{...mesaNueva(r+1),sig:huella()});show("host");anunciarRonda(r+1)})},
- barajar(){if(state.pos>=0)return;almacen.set(kMesa(),{...mesaNueva(rondaMesa(state)),sig:huella()});show("host");voz.textContent="Baraja mezclada"},
+  elegirMusica(r+1,`¿Empezar la ronda ${r+1}?`,`Se baraja otra vez y se borran las canciones sonadas y los ganadores de la ronda ${r}. El enlace, el QR y los nombres no cambian.`,`Sí, ronda ${r+1}`)},
+ cambiarMusica(){const r=rondaMesa(state);if(state.pos>=0||r<2)return;elegirMusica(r,"¿Otra música?",`Solo antes de la primera canción. Quien ya esté en la ronda ${r} tendrá que recibir otro cartón.`,"Cambiar la música")},
+ repetirAviso(){anunciarRonda(rondaMesa(state))},
+ barajar(){if(state.pos>=0)return;almacen.set(kMesa(),{...mesaNueva(rondaMesa(state),state.musica),sig:huella()});show("host");voz.textContent="Baraja mezclada"},
  fijarRonda(){if(state.pos>=0)return;const r=rondaMesa(state);
-  elegirRonda(r,r+1,"Solo hace falta si se ha cambiado de móvil o se saltó una ronda. Tiene que coincidir con la de los cartones.",()=>"",n=>`Poner la ronda ${n}`,n=>{state.ronda=n;almacen.set(kMesa(),state);show("host")})}
+  elegirRonda(r,state.musica,r+1,"Solo hace falta si se ha cambiado de móvil o se saltó una ronda. Tiene que coincidir con la de los cartones.",()=>"",n=>`Poner la ronda ${n}`,
+   (n,m)=>{if(m!==undefined&&!mismaMusica(m,state.musica))state={...mesaNueva(n,m),sig:huella()};state.ronda=n;almacen.set(kMesa(),state);show("host")})}
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();ACC[b.dataset.a](b)});
 /* El mismo enlace abierto en dos pestañas comparte guardado: la que se quedó atrás se pone al día en vez de pisar a la otra */
