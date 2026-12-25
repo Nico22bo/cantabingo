@@ -1636,7 +1636,7 @@ function pintarHost(){const songs=cancionesEn(state),p=state.pos,cur=p>=0?songs[
  const reve=cur&&!rev?`<button class="btn" data-a="revelar" id="revelar">Revelar título</button>`:"";
  const lista=state.deck.slice(0,p+1).map((i,n)=>[n+1,songs[i],n<p||rev]).reverse();
  app.innerHTML=`<div class="vista ancha">${logo()}<h1 class="oculto">Anfitrión de ${esc(cfg.name)}</h1><div class="hostgrid"><div>
- <b class="nronda" id="ronda">Ronda ${rondaMesa(state)}</b>${state.musica?`<p class="clave" id="claveVista">${state.musica.custom?"":`Clave <b>${claveRonda(rondaMesa(state),state.musica)}</b>`}<span>${esc(nombreMusica(state.musica))}</span></p>`:""}<p class="vaiven">${cur?`Canción ${p+1} de ${songs.length}`:esc(cfg.name)}</p>
+ <b class="nronda" id="ronda">Ronda ${rondaMesa(state)}</b>${state.musica?`<p class="clave" id="claveVista">${state.musica.custom?"":`Clave <b>${claveRonda(rondaMesa(state),state.musica)}</b>`} <span>${esc(nombreMusica(state.musica))}</span></p>`:""}<p class="vaiven">${cur?`Canción ${p+1} de ${songs.length}`:esc(cfg.name)}</p>
  <div class="plato ${cur&&!rev?"suena":""}">${disco(cur?p+1:songs.length,cur&&!rev?"#FF8FA9":"#FFCE2E")}</div>
  <div class="cancion" id="cancion" aria-live="polite">${cur?rev?`<div class="cartel">${esc(cur.t)}</div><p>${esc(cur.a)}</p>`:`<div class="cartel">¿Quién la reconoce?</div>`:`<div class="cartel">Baraja lista</div><p>${songs.length} canciones mezcladas</p>`}</div>
  <div class="pila">${cur&&!rev?spo+reve+sig:sig+spo}${cur&&!rev?`<p class="nota">Spotify enseña el título: que los jugadores no miren esta pantalla.</p>`:""}</div></div>
