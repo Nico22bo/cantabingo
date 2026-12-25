@@ -150,6 +150,13 @@ body[data-view=carton] .casilla{min-height:clamp(100px,14.6vh,150px)}
 .estado{padding:12px 4px;font-size:18px;line-height:1.3;min-height:68px;display:flex;align-items:center}
 .estado.gana{font-weight:700;font-size:20px}
 .acciones{padding:22px 0 0}
+.carton>header .serie{flex:none}
+.nronda{display:block;font:400 23px/1.05 var(--cartel)}
+body[data-view=host] .nronda{text-align:center;font-size:32px;padding-top:6px}
+.paso{display:grid;grid-template-columns:72px 1fr 72px;align-items:center;gap:10px;margin:0 0 14px}
+.paso .btn{padding:0;font-size:34px;border-radius:50%;width:72px;min-height:72px}
+.paso output{text-align:center;font:400 64px/1 var(--cartel)}
+.dialogo .nota{margin:0 0 16px;font-size:17px}
 
 .jugador{display:block;font:600 16px/1.2 Archivo,system-ui,sans-serif;margin-top:3px}
 .cantar{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 0 4px}
@@ -1236,6 +1243,26 @@ function cartonDe(cod){const azar=azarDe(cod+"|"+huella());
  const a=songsOf(cfg).map((_,i)=>i);for(let i=0;i<16;i++){const j=i+Math.floor(azar()*(a.length-i));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,16)}
 const comprobable=s=>cartonDe(s.code).join()===s.card.join(); // los cartones de la versión anterior eran puro azar
 
+/* ===== Rondas =====
+   El enlace y el QR no cambian nunca: la ronda vive en cada móvil y viaja en el código del cartón.
+   Ronda 1: BM-XXXX, igual que siempre. Ronda 2 en adelante: BM-XXXX-2, BM-XXXX-3… El mismo cartonDe() da otro cartón.
+   Sin servidor, ningún móvil se entera solo del cambio de ronda: el anfitrión lo dice y cada cual lo toca. */
+const RONDA_MAX=99;
+const rondaDe=cod=>+(String(cod).split("-")[2]||1),rondaMesa=m=>Number.isInteger(m.ronda)&&m.ronda>0?m.ronda:1;
+function reparto(r){let c;do c=code();while(r>1&&c.startsWith("BM-BM")); // "BM" al principio se confundiría al teclearlo
+ if(r>1)c+="-"+r;return {card:cartonDe(c),marked:Array(16).fill(false),code:c,desde:Date.now()}}
+/* Cambia de ronda sin tocar el nombre. La ronda que se deja se guarda: volver a ella da el mismo cartón y las mismas marcas, no otro */
+function pasarARonda(s,r){const {player,sig,previas,...este}=s,p={...previas,[rondaDe(s.code)]:este},n=valeCarton(p[r])?p[r]:reparto(r);delete p[r];
+ return {...n,player,sig:huella(),previas:p}}
+/* La partida empieza con la primera canción del anfitrión. El móvil de un jugador solo puede saberlo por tres vías:
+   ha marcado una casilla, ha dicho que ya ha sonado, o en ese mismo móvil se lleva la partida. Una vez fijo, no se suelta. */
+function empezada(s){if(s.empezado||s.marked.some(Boolean)||Object.values(s.cantado||{}).some(Boolean))return true;
+ const m=almacen.get(kMesa()),r=rondaDe(s.code);return valeMesa(m)&&(rondaMesa(m)>r||(rondaMesa(m)===r&&m.pos>=0))}
+/* Lo tecleado por el anfitrión → código normalizado, o "" si no es un código */
+function leerCodigo(t){const m=t.toUpperCase().replace(/[^A-Z0-9]/g,"").match(/^(?:BM)?([A-HJ-NP-Z2-9]{4})([1-9]\d?)?$/);
+ return !m||(m[2]>1&&m[1].startsWith("BM"))?"":"BM-"+m[1]+(m[2]>1?"-"+m[2]:"")}
+const hora=t=>new Date(t).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});
+
 /* ===== Piezas de dibujo ===== */
 const SERIES=[["#C9141F","#FFC9D6"],["#006B45","#BDEBD2"],["#1B3FAB","#C6D8FF"],["#A83F00","#FFDCAE"]];
 const ICONOS={
@@ -1379,7 +1406,7 @@ function vListo(){const url=urlBingo(),q=qr(url);
   ${q?`<button class="btn linea" data-a="historia" id="historia">Imagen para estados e historias</button>`:""}
   <button class="btn linea" data-a="menu" id="entrar">Entrar a mi bingo</button>
   <label class="oculto" for="link">Enlace del bingo</label><input type="text" class="url" id="link" readonly value="${esc(url)}">
-  <p>Conviene guardar este enlace: es el bingo, y también la entrada del anfitrión. La partida se lleva siempre desde el mismo teléfono.</p>
+  <p>Conviene guardar este enlace: es el bingo, y también la entrada del anfitrión. La partida se lleva siempre desde el mismo teléfono. Sirve para todas las rondas.</p>
  </div>
  <div class="carton qr"><header><span class="cartel">${esc(cfg.name)}</span></header>${q?`<div class="casillas">${qrSvg(q)}</div><p>Apuntar con la cámara para recibir el cartón</p>${url.length>1400?`<p>Con tantas canciones propias el QR sale muy fino. Si una cámara no lo lee, el enlace funciona igual.</p>`:""}`:`<p style="padding-top:18px">La lista propia es demasiado larga para un QR. El enlace y WhatsApp funcionan igual.</p>`}</div>
  </div></div>${bucle()}`;
@@ -1422,7 +1449,7 @@ async function historia(){const c=await lienzoHistoria(),src=c.toDataURL("image/
 function vMenu(){const s=almacen.get(kCarton()),sigue=valeCarton(s);
  app.innerHTML=`<div class="vista">${logo()}<div class="titulo"><h1>${esc(cfg.name)}</h1><p>Bingo musical con ${songsOf(cfg).length} canciones</p></div>
  <div class="roles">
-  <button class="rol jugar" data-a="carton"><span><span class="cartel">${sigue?"Volver a mi cartón":"Quiero mi cartón"}</span>${sigue?`Soy jugador o jugadora. Cartón ${esc(s.code)}.`:"Soy jugador o jugadora. Poner el nombre, escuchar y tocar la casilla."}</span>${disco(45)}</button>
+  <button class="rol jugar" data-a="carton"><span><span class="cartel">${sigue?"Volver a mi cartón":"Quiero mi cartón"}</span>${sigue?`Soy jugador o jugadora. Cartón ${esc(s.code)}, ronda ${rondaDe(s.code)}.`:"Soy jugador o jugadora. Poner el nombre, escuchar y tocar la casilla."}</span>${disco(45)}</button>
   <button class="rol poner" data-a="host"><span><span class="cartel">Pongo la música</span>Soy el anfitrión o la anfitriona. Barajar, sonar, revelar y comprobar.</span>${disco(33,"#FFC9D6")}</button>
  </div>
  <p style="padding:22px 0 18px;font-size:19px">Se gana primero con línea: cuatro casillas seguidas en horizontal, vertical o diagonal. Después, bingo: las dieciséis.</p>
@@ -1433,15 +1460,17 @@ const LINEAS=(()=>{const L=[];for(let r=0;r<4;r++)L.push([0,1,2,3].map(c=>r*4+c)
 const hechas=m=>LINEAS.filter(l=>l.every(i=>m[i]));
 function vCarton(){const k=kCarton();state=almacen.get(k);if(!valeCarton(state))state=null;
  if(!state||!state.player)return vNombre(k);
- state.sig=huella();almacen.set(k,state);
- const songs=songsOf(cfg);colorSerie(state.code);
- app.innerHTML=`<div class="vista"><h1 class="oculto">Cartón de ${esc(state.player)}</h1><div class="barra">${logo()}<div class="marcador" id="marcador"></div></div>
+ state.sig=huella();if(empezada(state))state.empezado=true;almacen.set(k,state);
+ const songs=songsOf(cfg),r=rondaDe(state.code),fija=state.empezado;colorSerie(state.code);
+ app.innerHTML=`<div class="vista"><h1 class="oculto">Cartón de ${esc(state.player)}</h1><div class="barra">${logo()}<div class="marcador"><b class="nronda" id="ronda">Ronda ${r}</b><span id="marcador"></span></div></div>
  <div class="carton"><header><span><span class="cartel" id="quien">${esc(state.player)}</span><span class="jugador">${esc(cfg.name)}</span></span><span class="serie" id="serie">${esc(state.code)}</span></header>
  <div class="casillas" id="casillas">${state.card.map((si,i)=>`<button class="casilla" data-a="mark" data-i="${i}"><b>${silabas(songs[si].t)}</b>${songs[si].a?`<span>${esc(songs[si].a)}</span>`:""}</button>`).join("")}</div></div>
  <div class="estado" id="estado"></div>
  <div class="cantar"><button class="btn" id="cantarLinea" data-a="cantarLinea"></button><button class="btn" id="cantarBingo" data-a="cantarBingo"></button></div>
- <div class="acciones pila"><button class="btn linea" data-a="cambiarNombre">Cambiar el nombre</button><button class="btn linea" data-a="nuevoCarton">Pedir otro cartón</button><button class="btn linea" data-a="menu">Volver al inicio de la fiesta</button></div></div>${bucle()}`;
+ <div class="acciones pila"><button class="btn linea" id="otraRonda" data-a="otraRonda">Jugar otra ronda</button><p class="nota">Con el mismo enlace y el mismo nombre. También sirve para ponerse al día al llegar tarde.</p>
+ <button class="btn linea" id="nuevoCarton" data-a="nuevoCarton" aria-describedby="avisoFijo" ${fija?"disabled":""}>Cambiar cartón</button><p class="nota" id="avisoFijo">${avisoFijo(fija,r)}</p><button class="btn linea" data-a="cambiarNombre">Cambiar el nombre</button><button class="btn linea" data-a="menu">Volver al inicio de la fiesta</button></div></div>${bucle()}`;
  ajustar(app,12);pintarMarcas()}
+const avisoFijo=(fija,r)=>fija?`Cartón fijo: la ronda ${r} ya ha empezado. En la siguiente se reparte uno nuevo.`:"Solo antes de la primera canción. Al marcar una casilla, el cartón queda fijo.";
 function colorSerie(cod){const sr=SERIES[[...cod].reduce((a,c)=>a+c.charCodeAt(0),0)%SERIES.length];
  document.body.style.setProperty("--serie",sr[0]);document.body.style.setProperty("--serie-campo",sr[1])}
 /* El nombre es obligatorio. Un cartón de la versión anterior se conserva: solo se le añade el nombre */
@@ -1452,7 +1481,8 @@ function vNombre(k){const previo=state;colorSerie(previo?previo.code:"BM-AAAB");
  <button class="btn vino" type="submit">${previo?"Seguir con mi cartón":"Recibir mi cartón"}</button><button class="btn linea" type="button" data-a="menu">Volver al inicio de la fiesta</button></form></div>${bucle()}`;
  alEnviar("#fnombre",()=>{const n=$("#jugador").value.trim().replace(/\s+/g," ");
   if(!n){$("#sinNombre").hidden=false;$("#jugador").focus();return}
-  almacen.set("bm-jugador",n);let s=previo;if(!s){const c=code();s={card:cartonDe(c),marked:Array(16).fill(false),code:c}}
+  almacen.set("bm-jugador",n);
+  const g=almacen.get(k);let s=previo||(valeCarton(g)?g:reparto(1)); // otra pestaña puede haberlo recibido ya
   s.player=n;s.sig=huella();almacen.set(k,s);show("carton")})}
 function pintarMarcas(){const m=state.marked,n=m.filter(Boolean).length,L=hechas(m),premio=new Set(L.flat());
  $("#marcador").textContent=`${n} de 16`;
@@ -1461,8 +1491,10 @@ function pintarMarcas(){const m=state.marked,n=m.filter(Boolean).length,L=hechas
  e.textContent=hb?"Cartón completo. A cantar bingo en voz alta.":hl?c.linea?"Línea cantada. A por el bingo.":"Hay línea. A cantarla en voz alta antes que nadie.":n?"Al tocar otra vez, la casilla se desmarca.":"Cuando suene una de estas canciones, tocar su casilla.";
  const bl=$("#cantarLinea"),bb=$("#cantarBingo");bl.disabled=!hl;bb.disabled=!hb;
  bl.textContent=hl&&c.linea?"Enseñar línea":"Cantar línea";bb.textContent=hb&&c.bingo?"Enseñar bingo":"Cantar bingo";
+ $("#otraRonda").classList.toggle("linea",!c.bingo); // cantado el bingo, lo siguiente es otra ronda
+ const nc=$("#nuevoCarton");if(state.empezado&&!nc.disabled){nc.disabled=true;$("#avisoFijo").textContent=avisoFijo(true,rondaDe(state.code))}
  bl.classList.toggle("lista",hl&&!c.linea&&!hb);bb.classList.toggle("lista",hb&&!c.bingo)}
-function mark(i){const m=state.marked,antes=hechas(m).length;m[i]=!m[i];
+function mark(i){const m=state.marked,antes=hechas(m).length;m[i]=!m[i];state.empezado=true; // desmarcar no lo vuelve a soltar
  const c=state.cantado||{};if(!hechas(m).length)c.linea=false;if(m.includes(false))c.bingo=false;state.cantado=c; // si se desmarca, el botón vuelve a empezar
  almacen.set(kCarton(),state);pintarMarcas();
  const b=document.querySelectorAll("#casillas .casilla")[i];b.classList.remove("sello");void b.offsetWidth;if(m[i])b.classList.add("sello");
@@ -1472,9 +1504,23 @@ function cantar(tipo){const bingo=tipo==="bingo",L=hechas(state.marked);if(bingo
  dialogo(`<h2>${bingo?"¡Bingo!":"¡Línea!"}</h2><p class="cartel" style="margin:0 0 14px;font-size:30px">${esc(state.player)}</p><p style="margin:0 0 14px"><span class="serie" id="codigoCanto">${esc(state.code)}</span></p>
  ${bingo?"":`<p style="margin:0 0 14px;font-weight:700">${L[0].map(i=>esc(songs[state.card[i]].t)).join("<br>")}</p>`}
  <p style="margin:0 0 18px;font-size:18px">${comprobable(state)?"Falta un paso: el anfitrión teclea este código y comprueba si las canciones han sonado.":"Falta un paso: el anfitrión compara este cartón con su lista de canciones ya sonadas."} Gana el primer canto válido.</p>
+ ${state.desde?`<p class="nota" id="repartido" style="margin:0 0 16px">Ronda ${rondaDe(state.code)}. Cartón repartido a las ${hora(state.desde)}.</p>`:""}
  ${botonesVictoria(tipo)}`,"fiesta"+(bingo?"":" linea-ok"));prepararVictoria(tipo);
  if(repetida)return;try{navigator.vibrate&&navigator.vibrate(bingo?[90,60,90,60,240]:[80,50,120])}catch(e){}
  papelillos(bingo?170:80)}
+
+/* Selector de ronda, para jugadores y para el anfitrión. La primera opción es la que toca casi siempre */
+let rondaElegida=1;
+function elegirRonda(actual,propuesta,texto,aviso,boton,fn){
+ dialogo(`<h2>¿Por qué ronda vais?</h2><p>${texto}</p><div class="paso"><button class="btn linea" id="menos" aria-label="Una ronda menos">−</button><output id="rondaN" aria-live="polite"></output><button class="btn linea" id="mas" aria-label="Una ronda más">+</button></div>
+ <p class="nota" id="rondaAviso"></p><div class="pila"><button class="btn rojo" id="irRonda"></button><button class="btn linea" data-a="cerrar">Cancelar</button></div>`);
+ const pon=n=>{rondaElegida=Math.min(RONDA_MAX,Math.max(1,n));$("#rondaN").textContent=rondaElegida;$("#menos").disabled=rondaElegida<=1;$("#mas").disabled=rondaElegida>=RONDA_MAX;
+  const ya=rondaElegida===actual;$("#irRonda").disabled=ya;$("#irRonda").textContent=ya?`Ya estás en la ronda ${actual}`:boton(rondaElegida);$("#rondaAviso").textContent=ya?"":aviso(rondaElegida)};
+ $("#menos").onclick=()=>pon(rondaElegida-1);$("#mas").onclick=()=>pon(rondaElegida+1);$("#irRonda").onclick=()=>{const n=rondaElegida;cerrar();fn(n)};pon(propuesta)}
+function otraRonda(){const r=rondaDe(state.code),m=almacen.get(kMesa());
+ elegirRonda(r,valeMesa(m)&&rondaMesa(m)>r?rondaMesa(m):r+1,"El anfitrión la tiene escrita arriba en su pantalla.",
+  n=>valeCarton((state.previas||{})[n])?"Vuelve tu cartón de esa ronda, con sus marcas.":"Cartón nuevo y sin marcas. Tu nombre se queda.",n=>`Ir a la ronda ${n}`,
+  n=>{const k=kCarton();almacen.set(k,pasarARonda(state,n));show("carton");voz.textContent=`Ronda ${n}. Cartón ${state.code}`})}
 
 /* Con línea la partida sigue: manda «Volver al cartón». Con bingo ya ha terminado: manda «Compartir mi victoria» */
 function botonesVictoria(tipo){const bingo=tipo==="bingo";
@@ -1522,8 +1568,9 @@ async function copiarVictoria(todo){const est=$("#estadoVictoria");if(!est)retur
  est.textContent=ok?`Texto copiado. Pégalo donde quieras y menciona a ${ARROBA}.`:"Mantén pulsado el texto para copiarlo."}
 
 /* ===== Pantalla: anfitrión ===== */
+const mesaNueva=r=>({deck:shuffle(songsOf(cfg).map((_,i)=>i)),pos:-1,revealed:false,ronda:r});
 function vHost(){const k=kMesa();state=almacen.get(k);
- if(!valeMesa(state))state={deck:shuffle(songsOf(cfg).map((_,i)=>i)),pos:-1,revealed:false};
+ if(!valeMesa(state))state=mesaNueva(1);
  state.sig=huella();almacen.set(k,state);pintarHost()}
 function pintarHost(){const songs=songsOf(cfg),p=state.pos,cur=p>=0?songs[state.deck[p]]:null,fin=p>=songs.length-1,rev=state.revealed;
  const sig=`<button class="btn ${cur&&!rev?"linea":""}" data-a="nextSong" id="siguiente" ${fin?"disabled":""}>${fin?"No quedan canciones":cur?"Siguiente canción":"Poner la primera canción"}</button>`;
@@ -1532,12 +1579,12 @@ function pintarHost(){const songs=songsOf(cfg),p=state.pos,cur=p>=0?songs[state.
  const reve=cur&&!rev?`<button class="btn" data-a="revelar" id="revelar">Revelar título</button>`:"";
  const lista=state.deck.slice(0,p+1).map((i,n)=>[n+1,songs[i],n<p||rev]).reverse();
  app.innerHTML=`<div class="vista ancha">${logo()}<h1 class="oculto">Anfitrión de ${esc(cfg.name)}</h1><div class="hostgrid"><div>
- <p class="vaiven">${cur?`Canción ${p+1} de ${songs.length}`:esc(cfg.name)}</p>
+ <b class="nronda" id="ronda">Ronda ${rondaMesa(state)}</b><p class="vaiven">${cur?`Canción ${p+1} de ${songs.length}`:esc(cfg.name)}</p>
  <div class="plato ${cur&&!rev?"suena":""}">${disco(cur?p+1:songs.length,cur&&!rev?"#FF8FA9":"#FFCE2E")}</div>
  <div class="cancion" id="cancion" aria-live="polite">${cur?rev?`<div class="cartel">${esc(cur.t)}</div><p>${esc(cur.a)}</p>`:`<div class="cartel">¿Quién la reconoce?</div>`:`<div class="cartel">Baraja lista</div><p>${songs.length} canciones mezcladas</p>`}</div>
  <div class="pila">${cur&&!rev?spo+reve+sig:sig+spo}${cur&&!rev?`<p class="nota">Spotify enseña el título: que los jugadores no miren esta pantalla.</p>`:""}</div></div>
  <div>${premiosHtml()}<section class="hoja sonadas"><h2>Ya sonadas</h2>${lista.length?`<ol id="sonadas">${lista.map(([n,s,ver])=>`<li><i>${n}</i><div>${ver?`<b>${esc(s.t)}</b><span>${esc(s.a)}</span>`:"<b>Sonando ahora</b>"}</div></li>`).join("")}</ol>`:`<p style="margin-top:10px">Aquí se apuntan solas. Son la referencia para dar por buena una línea o un bingo.</p>`}</section>
- ${playlistHtml()}<div class="pila" style="margin-top:18px"><button class="btn linea" data-a="nuevaPartida">Barajar y empezar de nuevo</button><button class="btn linea" data-a="menu">Volver al inicio de la fiesta</button></div></div></div></div>${bucle()}`;pintarAudio()}
+ ${playlistHtml()}<div class="pila" style="margin-top:18px">${cur?`<button class="btn linea" id="nuevaPartida" data-a="nuevaPartida">Jugar otra ronda con el mismo enlace</button>`:`<button class="btn linea" data-a="barajar">Volver a barajar</button><button class="btn linea" data-a="fijarRonda">Cambiar el número de ronda</button>`}<button class="btn linea" data-a="menu">Volver al inicio de la fiesta</button></div></div></div></div>${bucle()}`;pintarAudio()}
 function playlistHtml(){if(cfg.custom)return "";const mz=MEZCLAS[cfg.theme.split(":")[0]],ts=(mz||[cfg.theme]).map(k=>BUSCAR.get(k)).filter(t=>t&&/^https:\/\/open\.spotify\.com\/playlist\/\w+/.test(t.playlist));
  if(!ts.length)return "";const de=t=>`target="_blank" rel="noopener" href="${esc(t.playlist)}"`;
  return `<section class="hoja listas"><h2>${mz?"Playlists de esta mezcla":"Playlist oficial"}</h2><p>El orden del bingo lo marca esta pantalla, no la playlist.</p>${mz?`<ul>${ts.map(t=>`<li><a ${de(t)}>${esc(t.nombre)}</a></li>`).join("")}</ul>`:`<a class="btn vino" id="playlist" ${de(ts[0])}>Abrir ${esc(ts[0].nombre)} en Spotify</a>`}</section>`}
@@ -1590,7 +1637,8 @@ async function reproducir(){const songs=songsOf(cfg),cur=songs[state.deck[state.
   await sonar(a);
  }catch(e){if(p===AU.pedido){pararAudio();faseAudio("error")}}}
 document.addEventListener("click",e=>{if(audioActual&&e.target.closest("#spotify,#buscar,#playlist"))audioActual.pause()}); // que no suenen las dos a la vez
-function nextSong(){pararAudio();if(state.pos>=songsOf(cfg).length-1)return;state.pos++;state.revealed=false;almacen.set(kMesa(),state);pintarHost();enfocar("#spotify")}
+function nextSong(){pararAudio();if(state.pos>=songsOf(cfg).length-1)return;state.pos++;state.revealed=false;if(!state.pos)state.inicio=Date.now(); // aquí empieza la partida
+ almacen.set(kMesa(),state);pintarHost();enfocar("#spotify")}
 function revelar(){state.revealed=true;almacen.set(kMesa(),state);pintarHost();enfocar("#siguiente")}
 function enfocar(s){const e=$(s);if(e)e.focus({preventScroll:true})}
 
@@ -1598,29 +1646,50 @@ function enfocar(s){const e=$(s);if(e)e.focus({preventScroll:true})}
 const PREMIOS=[["linea","Línea"],["bingo","Bingo"]];
 const ganador=t=>(state.premios||{})[t];
 function premiosHtml(){return `<section class="hoja premios" style="margin-top:22px"><h2>Línea y bingo</h2><dl>${PREMIOS.map(([t,n])=>{const g=ganador(t);
- return `<div><dt>${n}</dt><dd id="premio-${t}">${g?`<b>${esc(g.nombre)}</b>${esc(g.cod)}, en la canción ${g.n}. <button class="enlace" style="padding:0;min-height:44px" data-a="anular" data-t="${t}">Anular</button>`:"Sin ganador todavía"}</dd></div>`}).join("")}</dl>
+ return `<div><dt>${n}</dt><dd id="premio-${t}">${g?`<b>${esc(g.nombre)}</b>${esc(g.cod)}, en la canción ${g.n}. <button class="enlace" style="padding:0;min-height:44px" data-a="anular" data-t="${t}">Anular</button> <button class="enlace" style="padding:0 0 0 12px;min-height:44px" data-a="anunciar" data-t="${t}">Avisar</button>`:"Sin ganador todavía"}</dd></div>`}).join("")}</dl>
  <button class="btn rojo" id="comprobar" data-a="comprobar">Comprobar un cartón</button></section>`}
 function examinar(cod){const cuando=cartonDe(cod).map(i=>{const n=state.deck.indexOf(i);return n<=state.pos?n+1:0});
  const lineas=LINEAS.filter(l=>l.every(i=>cuando[i])).map(l=>Math.max(...l.map(i=>cuando[i])));
  return {cuando,linea:lineas.length?Math.min(...lineas):0,bingo:cuando.every(Boolean)?Math.max(...cuando):0}}
-function comprobar(){dialogo(`<h2>Comprobar un cartón</h2><p>Quien canta enseña su código. Son 4 letras o números.</p>
- <form id="fcod" novalidate><label class="codigo"><span>BM-</span><input type="text" id="cod" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Código del cartón"></label>
+function comprobar(){dialogo(`<h2>Comprobar un cartón</h2><p>Quien canta enseña su código. Son 4 letras o números${rondaMesa(state)>1?`, y al final el número de ronda: -${rondaMesa(state)}`:""}.</p>
+ <form id="fcod" novalidate><label class="codigo"><span>BM-</span><input type="text" id="cod" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Código del cartón"></label>
  <p class="aviso" id="malcod" role="alert" hidden style="margin:12px 0 0;font-size:17px"></p><button class="btn rojo" style="margin-top:14px" type="submit">Comprobar</button></form>
  <div id="fallo" aria-live="polite"></div><div class="pila" style="margin-top:12px"><button class="btn linea" data-a="cerrar">Cerrar</button></div>`);
  $("#cod").focus();
- alEnviar("#fcod",()=>{const v=$("#cod").value.toUpperCase().replace(/[^A-Z0-9]/g,""),c=v.length===6&&v.startsWith("BM")?v.slice(2):v,m=$("#malcod");
-  if(!/^[A-HJ-NP-Z2-9]{4}$/.test(c)){m.hidden=false;m.textContent="El código lleva 4 caracteres y nunca usa O, I, 0 ni 1.";$("#fallo").innerHTML="";return}
-  m.hidden=true;veredicto("BM-"+c)})}
+ alEnviar("#fcod",()=>{const cod=leerCodigo($("#cod").value),m=$("#malcod"),va=rondaMesa(state);
+  if(!cod){m.hidden=false;m.textContent="El código lleva 4 caracteres y nunca usa O, I, 0 ni 1."+(va>1?` Al final va la ronda: -${va}.`:"");$("#fallo").innerHTML="";return}
+  m.hidden=true;if(rondaDe(cod)!==va)return otraRondaDistinta(cod);veredicto(cod)})}
+/* El cartón es de otra ronda. Se explica cómo ponerse al día y se deja la última palabra al anfitrión */
+function otraRondaDistinta(cod){const r=rondaDe(cod),va=rondaMesa(state);
+ $("#fallo").innerHTML=`<div class="fallo"><div id="fallo-ronda"><b>Es un cartón de la ronda ${r} y vais por la ${va}</b>${va>1&&r===1?`Si en su móvil el código acaba en -${va}, hay que teclearlo entero. Si no, `:"Para jugar esta, "}tiene que tocar «Jugar otra ronda» y elegir la ${va}: recibe cartón nuevo sin volver a poner el nombre.</div></div>
+ <button class="enlace" id="igualmente">Comprobar este cartón con lo que ha sonado en la ronda ${va}</button>`;$("#igualmente").onclick=()=>veredicto(cod)}
 function veredicto(cod){const r=examinar(cod),songs=songsOf(cfg),card=cartonDe(cod),hay=r.cuando.filter(Boolean).length,libre=PREMIOS.filter(([t])=>r[t]&&!ganador(t));
  $("#fallo").innerHTML=`<div class="fallo">${PREMIOS.map(([t,n])=>{const g=ganador(t),ok=r[t]&&!g;
   return `<div class="${ok?"vale":""}" id="fallo-${t}"><b>${g?`${n}: ya tiene ganador`:ok?(t==="bingo"?"Bingo válido":"Línea válida"):`${n}: no hay`}</b>${g?`${esc(g.nombre)} (${esc(g.cod)}) fue el primer canto válido, en la canción ${g.n}.`:ok?`Completa desde la canción ${r[t]}.`:t==="bingo"?`Han sonado ${hay} de sus 16 canciones.`:"Con lo que ha sonado, ninguna fila, columna ni diagonal está completa."}</div>`}).join("")}</div>
  ${libre.length?`<label for="nomg" style="font-weight:700">Nombre de quien canta</label><input type="text" id="nomg" maxlength="24" autocomplete="off" style="margin:8px 0 12px"><div class="pila" style="margin-bottom:16px">${libre.map(([t,n])=>`<button class="btn" data-a="premiar" data-t="${t}" data-c="${cod}">${t==="linea"?"Dar la línea por buena":"Dar el bingo por bueno"}</button>`).join("")}</div>`:""}
  <div class="carton mini" id="mini"><header><span class="cartel">Cartón</span><span class="serie">${cod}</span></header><div class="casillas">${card.map((i,k)=>`<div class="casilla ${r.cuando[k]?"si":""}"><b>${silabas(songs[i].t)}</b></div>`).join("")}</div></div>
+ ${state.inicio?`<p style="font-size:17px;margin:10px 0 0" id="horaInicio">La primera canción sonó a las ${hora(state.inicio)}. Si su móvil dice que el cartón se repartió después, llegó tarde o lo cambió: decide el anfitrión.</p>`:""}
  <p style="font-size:17px;margin:10px 0 0">En color, lo que ya ha sonado. Si estas canciones no son las del cartón que enseñan, hay una letra mal en el código o el cartón es de la versión anterior; en ese caso, comparar a mano con la lista.</p>`;
  ajustar($("#mini"),11)}
 function premiar(b){const t=b.dataset.t,cod=b.dataset.c,r=examinar(cod);if(!r[t]||ganador(t))return;
  state.premios={...state.premios,[t]:{nombre:$("#nomg").value.trim()||"Sin nombre",cod,n:state.pos+1}};almacen.set(kMesa(),state);
- cerrar();pintarHost();papelillos(t==="bingo"?170:80);enfocar("#comprobar");voz.textContent=(t==="bingo"?"Bingo de ":"Línea de ")+state.premios[t].nombre}
+ cerrar();pintarHost();anunciar(b);papelillos(t==="bingo"?170:80);voz.textContent=(t==="bingo"?"Bingo de ":"Línea de ")+state.premios[t].nombre}
+
+/* ===== Aviso de quién ha cantado =====
+   Sin servidor no hay forma de que los demás móviles se enteren solos, y la pantalla lo dice.
+   Lo que sí llega a todos: enseñar esta pantalla, decirlo en voz alta o mandarlo al grupo de WhatsApp. Solo anuncia cantos ya comprobados. */
+const conNombre=g=>g.nombre&&g.nombre!=="Sin nombre";
+const textoAviso=t=>{const g=ganador(t),bingo=t==="bingo";
+ return `${bingo?"¡Bingo":"¡Línea"}${conNombre(g)?" de "+g.nombre:""}! Ronda ${rondaMesa(state)}, canción ${g.n}.${bingo?"":ganador("bingo")?"":" La línea ya está cantada: ahora, a por el bingo."}`};
+const paraGrupo=t=>`target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}"`;
+function anunciar(b){const t=b.dataset.t,g=ganador(t),bingo=t==="bingo",r=rondaMesa(state);if(!g)return;
+ dialogo(`<h2>${bingo?"¡Bingo!":"¡Línea!"}</h2><p class="cartel" id="anunciado" style="margin:0 0 12px;font-size:36px">${esc(conNombre(g)?g.nombre:g.cod)}</p>
+ <p style="margin:0 0 14px;font-weight:700">Ronda ${r}, canción ${g.n}.${bingo||ganador("bingo")?"":" Ahora, a por el bingo."}</p>
+ <p class="nota" id="limite" style="margin:0 0 16px">Los demás móviles no reciben este aviso solos. Enseña esta pantalla, dilo en voz alta o mándalo al grupo.</p>
+ <div class="pila"><a class="btn" id="avisarGrupo" ${paraGrupo(textoAviso(t))}>${IC.wa}Avisar en el grupo</a>
+ ${bingo&&r<RONDA_MAX?`<button class="btn linea" data-a="nuevaPartida">Jugar otra ronda con el mismo enlace</button>`:""}<button class="btn linea" data-a="cerrar">${bingo?"Cerrar":"Seguir la partida"}</button></div>`,"fiesta"+(bingo?"":" linea-ok"))}
+function anunciarRonda(r){dialogo(`<h2>Ronda ${r} lista</h2><p>Dilo en voz alta: «Vamos por la ronda ${r}. En vuestro cartón, tocad <b>Jugar otra ronda</b>». El enlace y el QR son los mismos.</p>
+ <div class="pila"><a class="btn" id="avisarRonda" ${paraGrupo(`${cfg.name}: vamos por la ronda ${r}. En tu cartón, toca «Jugar otra ronda» y elige la ${r}. El enlace es el mismo: ${urlBingo()}`)}>${IC.wa}Avisar en el grupo</a><button class="btn linea" data-a="cerrar">Seguir</button></div>`)}
 
 /* ===== Diálogos propios (confirm y alert fallan en algunos navegadores integrados) ===== */
 let volverA=null;
@@ -1646,14 +1715,25 @@ const ACC={
  inicio:()=>cfg?go("menu"):scrollTo(0,0),
  crearOtro(){cfg=null;borrador=nuevoBorrador();go("crear",location.pathname+location.search)},
  menu:()=>go("menu"),listo:()=>go("listo"),carton:()=>go("carton"),host:()=>go("host"),
- copiar,historia,cerrar,nextSong,revelar,comprobar,premiar,reproducir,compartirVictoria,
+ copiar,historia,cerrar,nextSong,revelar,comprobar,premiar,anunciar,otraRonda,reproducir,compartirVictoria,
  compartirApp(){const texto="Cantabingo: crea tu bingo musical gratis en un minuto, comparte el enlace o el QR y cada invitado recibe su cartón en el móvil. Sin cuentas: https://cantabingo.app";if(window.goatcounter&&window.goatcounter.count)window.goatcounter.count({path:"compartir-app",event:true});if(navigator.share)navigator.share({title:"Cantabingo",text:texto,url:"https://cantabingo.app"}).catch(()=>{});else window.open("https://wa.me/?text="+encodeURIComponent(texto),"_blank")},cantarLinea:()=>cantar("linea"),cantarBingo:()=>cantar("bingo"),
  anular:b=>preguntar("¿Anular este premio?","Queda libre para el siguiente canto válido.","Sí, anular",()=>{delete state.premios[b.dataset.t];almacen.set(kMesa(),state);pintarHost()}),
  cambiarNombre(){delete state.player;almacen.set(kCarton(),state);show("carton")},mark:b=>mark(+b.dataset.i),
- nuevoCarton:()=>preguntar("¿Pedir otro cartón?","Se pierden las casillas marcadas y cambia el código.","Sí, otro cartón",()=>{const k=kCarton(),n=state.player,c=code();almacen.set(k,{card:cartonDe(c),marked:Array(16).fill(false),code:c,player:n,sig:huella()});show("carton")}),
- nuevaPartida:()=>preguntar("¿Empezar de nuevo?","Se baraja otra vez y se borran las canciones ya sonadas y los ganadores.","Sí, barajar",()=>{almacen.del(kMesa());show("host")})
+ nuevoCarton(){const libre=()=>{const g=almacen.get(kCarton());if(valeCarton(g)&&g.code===state.code&&!empezada(g))return true;show("carton");return false}; // se mira lo guardado, no la pantalla
+  if(!libre())return;
+  dialogo(`<h2>¿Ha sonado ya la primera canción?</h2><p>El cartón solo se cambia antes de empezar.</p><div class="pila"><button class="btn rojo" id="si">Aún no: cambiar cartón</button><button class="btn linea" id="yaSono">Ya ha sonado: me quedo este</button><button class="btn linea" data-a="cerrar">Cancelar</button></div>`);
+  $("#si").onclick=()=>{cerrar();if(!libre())return;const {player,sig,previas}=state;almacen.set(kCarton(),{...reparto(rondaDe(state.code)),player,sig,previas});show("carton")};
+  $("#yaSono").onclick=()=>{cerrar();if(!libre())return;state.empezado=true;almacen.set(kCarton(),state);show("carton")}},
+ nuevaPartida(){const r=rondaMesa(state);if(r>=RONDA_MAX)return;
+  preguntar(`¿Empezar la ronda ${r+1}?`,`Se baraja otra vez y se borran las canciones sonadas y los ganadores de la ronda ${r}. El enlace y el QR no cambian.`,`Sí, ronda ${r+1}`,()=>{almacen.set(kMesa(),{...mesaNueva(r+1),sig:huella()});show("host");anunciarRonda(r+1)})},
+ barajar(){if(state.pos>=0)return;almacen.set(kMesa(),{...mesaNueva(rondaMesa(state)),sig:huella()});show("host");voz.textContent="Baraja mezclada"},
+ fijarRonda(){if(state.pos>=0)return;const r=rondaMesa(state);
+  elegirRonda(r,r+1,"Solo hace falta si se ha cambiado de móvil o se saltó una ronda. Tiene que coincidir con la de los cartones.",()=>"",n=>`Poner la ronda ${n}`,n=>{state.ronda=n;almacen.set(kMesa(),state);show("host")})}
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();ACC[b.dataset.a](b)});
+/* El mismo enlace abierto en dos pestañas comparte guardado: la que se quedó atrás se pone al día en vez de pisar a la otra */
+function alDia(){const v=document.body.dataset.view;if(!cfg||!state||(v!=="carton"&&v!=="host"))return;const g=almacen.get(v==="carton"?kCarton():kMesa());if(g&&JSON.stringify(g)!==JSON.stringify(state))show(v)}
+addEventListener("storage",alDia);addEventListener("pageshow",alDia);document.addEventListener("visibilitychange",()=>{if(!document.hidden)alDia()});
 let anchoPrevio=innerWidth;addEventListener("resize",()=>{if(innerWidth===anchoPrevio)return;anchoPrevio=innerWidth;const v=document.body.dataset.view;if(v==="carton")ajustar(app,12);else if(v==="crear")ajustar($("#abanico"),11)});
 if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load("800 20px Archivo"),document.fonts.load("20px Shrikhand")]).then(()=>{const v=document.body.dataset.view;if(v==="carton")ajustar(app,12);else if(v==="crear")ajustar($("#abanico"),11)});
 route();
